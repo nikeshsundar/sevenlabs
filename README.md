@@ -19,11 +19,11 @@ Or give it a few seconds of your own speech, and it reads as you. No cloud, no a
 
 ## Watch it
 
-<a href="docs/calliope.mp4"><img src="docs/calliope.webp" width="100%" alt="Thalia, a marble head on red, reads a text while sound bars rise behind her. The voice changes to Musaeus and the whole window turns orange. On the Voices page, Linus and Urania say hello. Then Asha, an invented voice, speaks Tamil."></a>
+<a href="docs/calliope.mp4?raw=true"><img src="docs/calliope.webp" width="100%" alt="Thalia, a marble head on red, reads a text while sound bars rise behind her. The voice changes to Musaeus and the whole window turns orange. On the Voices page, Linus and Urania say hello. Then Asha, an invented voice, speaks Tamil."></a>
 
 <div align="center">
 
-**[▶ The same film with sound](docs/calliope.mp4)**, 20 seconds
+**[▶ Hear it: the same film with sound](docs/calliope.mp4?raw=true)** (20 seconds, a 2 MB download)
 
 <sub>This is the app itself, filmed frame by frame. Every voice in it was made by Calliope on a laptop. Waiting times are cut out.</sub>
 
