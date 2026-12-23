@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Calliope: which voice is better?</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ground: light-dark(#eef1ec, #121815); --sheet: light-dark(#f9fbf7, #19211d); --ink: light-dark(#17211c, #dfe7e1);
+    --soft: light-dark(#56645b, #96a59b); --line: light-dark(#cdd6ce, #303c35); --accent: light-dark(#8c2f5a, #e58ab2);
+    --on-accent: light-dark(#fff8fb, #2a0f1c); --accent-soft: light-dark(#f1dde6, #3a2330);
+    font: 15px/1.5 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--ground); color: var(--ink); }
+  main { max-width: 720px; margin: 0 auto; padding: 56px 24px 80px; }
+  h1, blockquote { font-family: 'Sitka Text', Georgia, serif; text-wrap: balance; }
+  h1 { font-size: 26px; line-height: 1.3; margin: 0 0 8px; }
+  p { margin: 0 0 12px; color: var(--soft); max-width: 60ch; }
+  blockquote { margin: 28px 0; font-size: 21px; line-height: 1.5; min-height: 3em; }
+  button { font: inherit; color: var(--ink); background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; padding: 9px 16px; cursor: pointer; }
+  button:hover { border-color: var(--soft); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: default; }
+  button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
+  button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .players { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .players button { padding: 22px 16px; font-size: 18px; }
+  .real { margin-top: 12px; }
+  fieldset { border: 0; border-top: 1px solid var(--line); margin: 28px 0 0; padding: 18px 0 0; }
+  legend { float: left; width: 100%; margin-bottom: 10px; font-weight: 600; }
+  .choices { clear: both; display: flex; flex-wrap: wrap; gap: 8px; }
+  .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 36px; }
+  table { border-collapse: collapse; margin: 24px 0; width: 100%; }
+  th, td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+</style>
+<main>
+  <section id="test">
+    <h1 id="title"></h1>
+    <p>Put on headphones if you have them. Listen to both, as often as you like, then choose.</p>
+    <blockquote id="text"></blockquote>
+    <div class="players"><button data-side="0">Play A</button><button data-side="1">Play B</button></div>
+    <button class="real" id="real">Play the real person</button>
+    <fieldset data-ask="human"><legend>Which one sounds more like a human talking?</legend><div class="choices"></div></fieldset>
+    <fieldset data-ask="like"><legend>Which one sounds more like the real person?</legend><div class="choices"></div></fieldset>
+    <div class="foot"><span id="hint"></span><button class="main" id="next" disabled>Next</button></div>
+  </section>
+  <section id="result" hidden>
+    <h1 id="verdict"></h1>
+    <p>Copy this line to remember which voice won.</p>
+    <table><thead><tr><th></th><th>New voice (Ming 3.0)</th><th>Voice in Calliope now</th><th>No difference</th></tr></thead><tbody id="rows"></tbody></table>
+    <button class="main" id="copy">Copy the result</button>
+  </section>
+</main>
+<script>
+  const DATA = /*DATA*/null
+  const $ = (id) => document.getElementById(id)
+  const audio = new Audio()
+  const order = DATA.pairs.map((pair) => ({ ...pair, sides: Math.random() < 0.5 ? ['one', 'two'] : ['two', 'one'], sort: Math.random() })).sort((a, b) => a.sort - b.sort)
+  const score = { human: { one: 0, two: 0, none: 0 }, like: { one: 0, two: 0, none: 0 } }
+  let now = 0, chosen = {}, heard = new Set()
+  const NAMES = [['0', 'A'], ['1', 'B'], ['none', 'No difference']]
+  for (const field of document.querySelectorAll('fieldset'))
+    for (const [value, label] of NAMES) {
+      const button = document.createElement('button')
+      button.textContent = label
+      button.onclick = () => { chosen[field.dataset.ask] = value; paint() }
+      button.dataset.value = value
+      field.querySelector('.choices').append(button)
+    }
+  function paint() {
+    const pair = order[now]
+    $('title').textContent = `Pair ${now + 1} of ${order.length}`
+    $('text').textContent = pair.text
+    for (const field of document.querySelectorAll('fieldset'))
+      for (const button of field.querySelectorAll('button')) {
+        button.setAttribute('aria-pressed', chosen[field.dataset.ask] === button.dataset.value)
+        button.disabled = heard.size < 2
+      }
+    $('hint').textContent = heard.size < 2 ? 'Listen to A and B first.' : ''
+    $('next').disabled = !(chosen.human && chosen.like)
+    $('next').textContent = now === order.length - 1 ? 'Show the result' : 'Next'
+  }
+  function play(source) { audio.src = source; audio.play() }
+  for (const button of document.querySelectorAll('[data-side]'))
+    button.onclick = () => { play(order[now][order[now].sides[button.dataset.side]]); heard.add(button.dataset.side); paint() }
+  $('real').onclick = () => play(DATA.real[order[now].who])
+  $('next').onclick = () => {
+    audio.pause()
+    for (const ask of ['human', 'like']) score[ask][chosen[ask] === 'none' ? 'none' : order[now].sides[chosen[ask]]]++
+    chosen = {}; heard = new Set()
+    if (++now < order.length) return paint()
+    $('test').hidden = true; $('result').hidden = false
+    const { one, two } = score.human
+    $('verdict').textContent = one === two ? 'Both sound equally human to you' : `The ${one > two ? 'new voice' : 'voice Calliope has now'} sounds more human to you`
+    for (const [ask, label] of [['human', 'More human'], ['like', 'More like the person']]) {
+      const row = $('rows').insertRow()
+      for (const value of [label, score[ask].one, score[ask].two, score[ask].none]) row.insertCell().textContent = value
+    }
+  }
+  $('copy').onclick = async () => {
+    const line = (ask) => `Ming ${score[ask].one}, current ${score[ask].two}, same ${score[ask].none}`
+    await navigator.clipboard.writeText(`Listening test: more human: ${line('human')}. More like the person: ${line('like')}.`)
+    $('copy').textContent = 'Copied'
+  }
+  paint()
+</script>
+</html>

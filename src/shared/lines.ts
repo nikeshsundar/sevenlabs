@@ -1,0 +1,135 @@
+/**
+ * Cuts a text into lines to be spoken one at a time.
+ *
+ * Every line is one take: it can be heard as soon as it is ready, and said
+ * again without touching the others. Voice models also speak best when given
+ * a sentence or two, neither three words nor a whole page.
+ */
+export interface Line {
+  text: string
+  /** Silence after it, in seconds. Longer at the end of a paragraph. */
+  pause: number
+}
+
+export interface Cut {
+  /** Short sentences are joined until they reach this many characters. */
+  least: number
+  /** A sentence longer than this is cut at a comma, or failing that a space. */
+  most: number
+}
+
+const PAUSE = { sentence: 0.4, paragraph: 0.85 }
+const DEFAULT: Cut = { least: 60, most: 260 }
+
+/** Words that end in a full stop without ending the sentence. */
+const SHORT = new Set(
+  'mr mrs ms dr prof sr jr st mt vs etc eg ie e.g i.e no nos fig figs vol ch pp ed al inc ltd co corp dept est approx capt col gen lt sgt rev hon gov sen rep a.m p.m u.s u.k jan feb mar apr jun jul aug sep sept oct nov dec'.split(
+    ' '
+  )
+)
+
+/** Sentence enders of Latin, Indic, CJK, Arabic, Ethiopic and Burmese writing. */
+const END = /[.!?…।॥。！？؟۔።။]/u
+/** Closing marks that belong to the sentence they follow. */
+const CLOSE = /["'”’»)\]}」』）】]/u
+/** These scripts put no space after the end of a sentence. */
+const NO_SPACE = /[。！？]/u
+
+const lengthOf = (text: string): number => [...text].length
+
+/** Is this full stop part of "Dr.", "3.14", "J. Smith" or "example.com"? */
+function innerStop(text: string, at: number): boolean {
+  if (text[at] !== '.') return false
+  const next = text[at + 1]
+  if (next !== undefined && /[\p{L}\p{N}]/u.test(next)) return true
+  const word = /[\p{L}\p{N}.]*$/u.exec(text.slice(0, at))?.[0] ?? ''
+  if (/^\p{Lu}$/u.test(word)) return true
+  if (!SHORT.has(word.toLowerCase())) return false
+  // "at 5 p.m. She left": a short word can still end the sentence.
+  const after = /^\s+(\S)/u.exec(text.slice(at + 1))?.[1]
+  const title = /^(mr|mrs|ms|dr|prof|st|mt|capt|col|gen|lt|sgt|rev|hon|gov|sen|rep)$/i.test(word)
+  return title || after === undefined || !/\p{Lu}/u.test(after)
+}
+
+export function sentences(paragraph: string): string[] {
+  const found: string[] = []
+  let from = 0
+  for (let i = 0; i < paragraph.length; i++) {
+    if (!END.test(paragraph[i]!) || innerStop(paragraph, i)) continue
+    let end = i + 1
+    while (end < paragraph.length && (END.test(paragraph[end]!) || CLOSE.test(paragraph[end]!))) end++
+    const after = paragraph[end]
+    if (after !== undefined && !/\s/u.test(after) && !NO_SPACE.test(paragraph[i]!)) {
+      i = end - 1
+      continue
+    }
+    found.push(paragraph.slice(from, end).trim())
+    from = end
+    i = end - 1
+  }
+  found.push(paragraph.slice(from).trim())
+  return found.filter(Boolean)
+}
+
+/** Cuts a long sentence where a reader would breathe. */
+function breathe(sentence: string, most: number): string[] {
+  const letters = [...sentence]
+  if (letters.length <= most) return [sentence]
+  // Not in the first third: a few stray words sound worse than a long line.
+  const earliest = Math.floor(most / 3)
+  const cutAt = (mark: RegExp): number => {
+    for (let i = most - 1; i >= earliest; i--) {
+      if (mark.test(letters[i]!) && !(letters[i] === ',' && /\p{N}/u.test(letters[i + 1] ?? ''))) return i + 1
+    }
+    return -1
+  }
+  let at = cutAt(/[;:—–；：]/u)
+  if (at < 0) at = cutAt(/[,،，、]/u)
+  if (at < 0) at = cutAt(/\s/u)
+  if (at < 0) at = most
+  const first = letters.slice(0, at).join('').trim()
+  const rest = letters.slice(at).join('').trim()
+  return rest ? [first, ...breathe(rest, most)] : [first]
+}
+
+/** Something a voice can say. A row of stars or a lone dash is not. */
+const speakable = (text: string): boolean => /[\p{L}\p{N}]/u.test(text)
+
+export function toLines(text: string, cut: Cut = DEFAULT): Line[] {
+  const lines: Line[] = []
+  const paragraphs = text
+    .replace(/\r\n?/g, '\n')
+    .split(/\n\s*\n|\n(?=\s*(?:[-*•]|\d+[.)])\s)/u)
+    .map((one) => one.replace(/\s+/gu, ' ').trim())
+    .filter(speakable)
+
+  for (const paragraph of paragraphs) {
+    let held = ''
+    const put = (): void => {
+      if (speakable(held)) lines.push({ text: held, pause: PAUSE.sentence })
+      held = ''
+    }
+    for (const part of sentences(paragraph).flatMap((one) => breathe(one, cut.most))) {
+      const joined = held ? `${held}${NO_SPACE.test(held.at(-1)!) ? '' : ' '}${part}` : part
+      if (held && lengthOf(joined) > cut.most) {
+        put()
+        held = part
+      } else {
+        held = joined
+      }
+      if (lengthOf(held) >= cut.least) put()
+    }
+    // A short last sentence joins the one before it, so "Yes." is not alone.
+    const last = lines.at(-1)
+    if (held && last?.pause === PAUSE.sentence && lengthOf(held) < cut.least / 2 && lengthOf(last.text) + lengthOf(held) < cut.most) {
+      last.text += ` ${held}`
+      held = ''
+    }
+    put()
+    const end = lines.at(-1)
+    if (end) end.pause = PAUSE.paragraph
+  }
+  const end = lines.at(-1)
+  if (end) end.pause = 0
+  return lines
+}

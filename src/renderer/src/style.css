@@ -1,0 +1,976 @@
+@font-face {
+  font-family: Bricolage;
+  src: url('@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-standard-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2190-2193;
+}
+@font-face {
+  font-family: Bricolage;
+  src: url('@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-ext-standard-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0;
+}
+
+/*
+ * One idea: whoever speaks gives the window its colour. --voice is set by
+ * look.ts, and everything that belongs to the voice is painted with it. On top
+ * of it there is always --on-voice, dark in both themes.
+ */
+:root {
+  color-scheme: light dark;
+  --voice: #ff6b4a;
+  --voice-deep: color-mix(in oklab, var(--voice), #161310 13%);
+  --voice-dim: color-mix(in oklab, var(--voice), #161310 34%);
+  --on-voice: #161310;
+  --ground: light-dark(#ffffff, #161513);
+  --sheet: light-dark(#f3f2f0, #22201e);
+  --ink: light-dark(#161310, #f4f1ec);
+  --soft: light-dark(#6b6660, #a9a39b);
+  --line: light-dark(#dedbd6, #3a3733);
+  --wave: light-dark(#a9a49d, #6f6a64);
+  --danger: light-dark(#b3261e, #ff9d8f);
+  --display: Bricolage, 'Nirmala UI', 'Yu Gothic UI', 'Malgun Gothic', 'Segoe UI', sans-serif;
+  --script: 'Sitka Text', 'Nirmala UI', 'Yu Mincho', 'Malgun Gothic', Georgia, serif;
+  font: 500 14px/1.45 var(--display);
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: grid;
+  grid-template: 48px minmax(0, 1fr) / clamp(220px, 27vw, 340px) minmax(0, 1fr);
+  grid-template-areas: 'stage top' 'stage main';
+  background: var(--ground);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+h1,
+h2,
+p,
+ul,
+ol,
+blockquote {
+  margin: 0;
+  padding: 0;
+}
+
+h1 {
+  font: 800 38px/1.05 var(--display);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+h2 {
+  font: 800 24px/1.15 var(--display);
+  letter-spacing: -0.01em;
+}
+
+/* ---- The voice ---- */
+
+.stage {
+  grid-area: stage;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 0 20px;
+  background: var(--voice);
+  color: var(--on-voice);
+  transition: background-color 0.35s;
+}
+
+.name {
+  flex: none;
+  height: 48px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 700;
+  app-region: drag;
+}
+
+/* The sound passes behind the head. */
+#passing {
+  position: absolute;
+  inset: 48px 0 0;
+  width: 100%;
+  height: calc(100% - 48px);
+}
+
+.figure {
+  position: absolute;
+  inset: auto 0 0;
+  height: min(66%, 27vw * 1.5, 520px);
+  pointer-events: none;
+  /* It nods a little with the voice. */
+  translate: 0 calc(var(--loud, 0) * -7px);
+}
+
+.figure img {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  height: 100%;
+  max-width: none;
+  translate: -50%;
+}
+
+.figure img.new {
+  animation: arrive 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes arrive {
+  from {
+    transform: translateY(60%);
+  }
+}
+
+/* Voices that people make have no head. Their first letter stands there, in the same stone. */
+.letter {
+  position: absolute;
+  inset: auto 0 -0.045em;
+  text-align: center;
+  font: 800 min(38vw, 470px) / 0.78 var(--display);
+  background: url('/heads/stone.webp') center / cover;
+  background-clip: text;
+  color: transparent;
+}
+
+#voice {
+  position: relative;
+  max-width: 100%;
+  width: fit-content;
+  min-height: 0;
+  margin: 10px 0 0 -8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: 800 clamp(30px, 4.4vw, 54px) / 1 var(--display);
+  letter-spacing: -0.035em;
+}
+
+#voice::picker-icon {
+  width: 11px;
+  height: 11px;
+  margin: 2px 5px 0 4px;
+  border-width: 0 3.5px 3.5px 0;
+}
+
+#voice.long {
+  font-size: clamp(22px, 2.7vw, 32px);
+}
+
+#voice:hover:not(:disabled) {
+  background: var(--voice-deep);
+}
+
+.stage .about {
+  position: relative;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---- Top ---- */
+
+.top {
+  grid-area: top;
+  display: flex;
+  align-items: stretch;
+  /* The buttons of Windows are on the right. */
+  padding: 0 146px 0 28px;
+  app-region: drag;
+}
+
+nav {
+  display: flex;
+  gap: 22px;
+  app-region: no-drag;
+}
+
+nav button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+nav button[aria-current] {
+  color: var(--ink);
+}
+
+nav button[aria-current]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 6px;
+  height: 4px;
+  background: var(--voice);
+}
+
+/* ---- Controls ---- */
+
+button,
+select,
+input[type='text'] {
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sheet);
+  white-space: nowrap;
+}
+
+button:hover:not(:disabled),
+select:hover:not(:disabled) {
+  background: var(--line);
+}
+
+nav button:hover:not([aria-current]) {
+  background: none;
+  color: var(--ink);
+}
+
+button:active:not(:disabled) {
+  translate: 0 1px;
+}
+
+button:disabled,
+select:disabled {
+  opacity: 0.45;
+}
+
+button.main {
+  min-width: 104px;
+  background: var(--ink);
+  color: var(--ground);
+}
+
+button.main:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--ink), var(--ground) 18%);
+}
+
+button.danger {
+  background: var(--danger);
+  color: var(--ground);
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.stage :focus-visible {
+  outline-color: var(--on-voice);
+}
+
+input[type='text'] {
+  outline-offset: 0;
+}
+
+select,
+::picker(select) {
+  appearance: base-select;
+}
+
+select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+select::picker-icon {
+  content: '';
+  flex: none;
+  width: 0.42em;
+  height: 0.42em;
+  margin: -0.2em 0.1em 0 auto;
+  border: solid currentColor;
+  border-width: 0 0.15em 0.15em 0;
+  rotate: 45deg;
+}
+
+::picker(select) {
+  max-height: min(440px, 70vh);
+  margin-top: 6px;
+  padding: 6px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ground);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line), 0 14px 34px rgb(0 0 0 / 0.2);
+  font: 600 14px/1.4 var(--display);
+  letter-spacing: 0;
+}
+
+option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 8px;
+}
+
+option::checkmark {
+  display: none;
+}
+
+option:hover,
+option:focus-visible {
+  background: var(--sheet);
+  outline: none;
+}
+
+option:checked {
+  background: var(--voice);
+  color: var(--on-voice);
+}
+
+/* A small head in the list of voices. */
+.face {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.face img {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  height: 36px;
+  translate: -50%;
+}
+
+.face::before {
+  content: attr(data-letter);
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: var(--on-voice);
+  font: 800 20px var(--display);
+}
+
+.face:has(img)::before {
+  content: none;
+}
+
+optgroup {
+  color: var(--soft);
+  font-weight: 600;
+}
+
+optgroup option {
+  color: var(--ink);
+}
+
+select hr {
+  margin: 6px 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+input[type='checkbox'] {
+  accent-color: var(--ink);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.status {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+
+kbd {
+  font: inherit;
+  font-weight: 700;
+}
+
+select.ear {
+  max-width: none;
+}
+
+/* ---- Pages ---- */
+
+main {
+  grid-area: main;
+  min-height: 0;
+}
+
+.page {
+  height: 100%;
+}
+
+.scroll {
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.column {
+  max-width: 880px;
+  padding: 26px 28px 72px;
+}
+
+.lead {
+  margin-top: 10px;
+  max-width: 56ch;
+  color: var(--soft);
+  font-size: 16px;
+  text-wrap: pretty;
+}
+
+.small {
+  margin-top: 20px;
+  max-width: 68ch;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+
+.script {
+  font: 400 21px/1.7 var(--script);
+}
+
+/* ---- Speak ---- */
+
+#speak {
+  display: flex;
+  flex-direction: column;
+}
+
+.manner {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 28px 0;
+}
+
+.desk {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The same place for writing and for listening, so that no letter moves. */
+#text,
+#reading {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 24px max(28px, calc(100% - 760px)) 48px 28px;
+  border: 0;
+  margin: 0;
+  resize: none;
+  outline: none;
+  background: none;
+  color: inherit;
+}
+
+::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+
+#example {
+  position: absolute;
+  top: 76px;
+  left: 28px;
+}
+
+#reading p + p {
+  margin-top: 1.7em;
+}
+
+.line {
+  color: var(--soft);
+  padding: 3px 5px;
+  margin: 0 -5px;
+  border-radius: 5px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.line.ready {
+  color: var(--ink);
+}
+
+.line:hover {
+  background: var(--sheet);
+}
+
+/* A marker pen in the colour of the voice. */
+.line.now {
+  background: var(--voice);
+  color: var(--on-voice);
+}
+
+.line.failed {
+  text-decoration: underline wavy var(--danger) 1.5px;
+  text-underline-offset: 6px;
+}
+
+.dock {
+  flex: none;
+  padding: 0 28px 22px;
+}
+
+#score {
+  display: block;
+  width: 100%;
+  height: 72px;
+  margin-bottom: 14px;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.controls button {
+  flex: none;
+  min-height: 46px;
+}
+
+#play {
+  min-width: 120px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.controls .status {
+  flex: 1;
+  min-width: 0;
+  margin: 0 6px;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+/* ---- Voices ---- */
+
+.voices {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--voice);
+  color: var(--on-voice);
+  text-align: left;
+}
+
+.tile:hover:not(:disabled) {
+  background: var(--voice);
+}
+
+.tile img {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  height: 78%;
+  translate: -50%;
+  transition: height 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.tile:hover:not(:disabled) img,
+.tile.speaking img {
+  height: 84%;
+}
+
+.tile .letter {
+  font-size: 150px;
+}
+
+.tile[aria-pressed='true'] {
+  outline: 4px solid var(--ink);
+  outline-offset: -4px;
+}
+
+.called {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.voices .after {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.voices .after button {
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+
+.voices li input {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.voices .status:not(:empty) {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+#own + #house {
+  margin-top: 14px;
+}
+
+.heading {
+  justify-content: space-between;
+}
+
+/* As it scrolls there, it does not stick to the top. */
+.workshop {
+  scroll-margin-top: 20px;
+  margin-top: 56px;
+}
+
+blockquote {
+  margin: 22px 0 14px;
+  max-width: 68ch;
+  text-wrap: pretty;
+}
+
+.level {
+  display: block;
+  width: 100%;
+  height: 48px;
+  margin-bottom: 14px;
+}
+
+#record::before {
+  content: '';
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #ff4b3a;
+}
+
+#record.on::before {
+  border-radius: 2px;
+}
+
+.maker .check {
+  margin-left: 8px;
+}
+
+.inventor {
+  margin-top: 52px;
+}
+
+/* A sentence with gaps to fill in. */
+.wish {
+  margin: 18px 0 16px;
+  font: 800 27px/2 var(--display);
+  letter-spacing: -0.015em;
+}
+
+.wish select {
+  max-width: none;
+  min-height: 0;
+  margin: 0 2px;
+  padding: 1px 10px;
+  background: var(--voice);
+  color: var(--on-voice);
+  letter-spacing: inherit;
+  font-weight: inherit;
+  line-height: 1.4;
+  vertical-align: baseline;
+}
+
+.wish select:hover:not(:disabled) {
+  background: var(--voice-deep);
+}
+
+.inventor > .status,
+.maker > .status {
+  min-height: 21px;
+  margin-top: 12px;
+}
+
+.keeper > .row,
+.keeper > .check {
+  margin-top: 18px;
+}
+
+.keeper input[type='text'] {
+  flex: 1;
+  min-width: 200px;
+  max-width: 420px;
+}
+
+.advice {
+  margin-top: 12px;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* ---- Transcribe ---- */
+
+#transcribe .column {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.drop {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 18px;
+  padding: 40px;
+  border-radius: 18px;
+  background: var(--sheet);
+}
+
+.drop h1 {
+  font-size: clamp(38px, 6.4vw, 72px);
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+}
+
+.drop.over {
+  background: var(--voice);
+  color: var(--on-voice);
+}
+
+.drop.over .lead {
+  color: inherit;
+}
+
+.drop .lead {
+  margin: 0;
+}
+
+.drop select {
+  background: var(--ground);
+}
+
+progress {
+  appearance: none;
+  width: min(420px, 100%);
+  height: 10px;
+  border: 0;
+  background: var(--line);
+}
+
+progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+progress::-webkit-progress-value {
+  background: var(--voice);
+}
+
+.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: -10px 0 20px;
+  padding: 10px 0;
+  background: var(--ground);
+}
+
+.captions {
+  list-style: none;
+  margin-top: 20px;
+}
+
+.captions li {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: baseline;
+  border-radius: 8px;
+}
+
+.captions li.now {
+  background: var(--voice);
+  color: var(--on-voice);
+}
+
+.captions .time {
+  background: none;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.captions li.now .time {
+  color: inherit;
+}
+
+.captions .script {
+  font-size: 18px;
+  line-height: 1.6;
+  padding: 3px 8px;
+  border-radius: 8px;
+}
+
+/* ---- Dictate ---- */
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 30px 0 34px;
+}
+
+/* A real key: a cap with sides, standing on the desk. */
+.keys kbd {
+  min-width: 76px;
+  height: 76px;
+  padding: 10px 14px 0;
+  border: solid light-dark(#c9c4bd, #100f0e);
+  border-width: 1px 3px 9px;
+  border-radius: 13px;
+  background: light-dark(#f8f7f5, #35322e);
+  font-size: 17px;
+  text-align: left;
+}
+
+.keys kbd.wide {
+  min-width: 210px;
+}
+
+#dictate .row {
+  gap: 10px;
+}
+
+#dictate .row .check {
+  margin-right: 8px;
+}
+
+#dictate h2 {
+  margin-top: 40px;
+}
+
+.practice {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: 130px;
+  margin-top: 12px;
+  padding: 16px 20px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sheet);
+  color: inherit;
+  resize: vertical;
+}
+
+/* ---- The little window that shows while dictating ---- */
+
+body.pill {
+  display: flex;
+  background: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.capsule {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 48px;
+  max-width: 330px;
+  padding: 0 20px;
+  border-radius: 24px;
+  background: var(--voice);
+  color: var(--on-voice);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#wave {
+  width: 96px;
+  height: 26px;
+}
+
+.pill:not([data-state='listening']) #wave {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .figure {
+    translate: none;
+  }
+}

@@ -1,0 +1,42 @@
+appId: com.calliope.desktop
+productName: Calliope
+
+# koffi and sherpa-onnx ship ready-made binaries that work in every version of
+# Electron. Building them again would only ask for Visual Studio.
+npmRebuild: false
+
+directories:
+  output: dist
+  buildResources: resources
+
+files:
+  - out/**
+  - resources/icon.png
+  - package.json
+
+extraResources:
+  - from: resources/icon.png
+    to: resources/icon.png
+  - from: native/bin
+    to: native/bin
+  # Only the models that the app uses. bench/ tries out more of them.
+  - from: models
+    to: models
+    filter:
+      - supertonic/**
+      - parakeet/*
+      - omnilingual/*
+      - '!omnilingual/model.int8.onnx'
+      - omnivoice/omnivoice-base-Q4_K_M.gguf
+      - omnivoice/omnivoice-tokenizer-Q8_0.gguf
+      - denoise-48k.onnx
+
+asarUnpack:
+  - '**/*.node'
+  - '**/*.dll'
+
+# A folder, not an installer: with the models it has 3.5 GB, more than an
+# installer can hold. It runs from wherever it is.
+win:
+  target: dir
+  icon: resources/icon.png

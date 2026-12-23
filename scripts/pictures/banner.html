@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- The banner of the README. scripts/pictures/make.cjs takes its picture. -->
+<style>
+  @font-face {
+    font-family: Bricolage;
+    src: url('../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-standard-normal.woff2');
+    font-weight: 200 800;
+  }
+  body { margin: 0; background: transparent; }
+  .banner { position: relative; width: 1536px; height: 640px; overflow: hidden; border-radius: 28px; background: #161310; color: #fff; font-family: Bricolage; }
+  h1 { position: absolute; left: 58px; top: 34px; margin: 0; font: 800 176px/1 Bricolage; letter-spacing: -0.035em; }
+  p { position: absolute; left: 68px; top: 222px; margin: 0; font: 600 33px/1.28 Bricolage; letter-spacing: -0.01em; }
+  .bar { position: absolute; bottom: 0; }
+  .bar i { position: absolute; inset: 0; border-radius: 14px 14px 0 0; }
+  .bar img { position: absolute; left: 50%; bottom: calc(100% - 5px); translate: -50%; }
+</style>
+<div class="banner">
+  <h1>calliope</h1>
+  <p>Reads anything aloud.<br />Also in your own voice.</p>
+</div>
+<script>
+  const bars = [
+    ['homer', '#8fd14f', 96, 150], ['clio', '#ffb726', 62, 148], ['orpheus', '#2fbf71', 130, 160], ['erato', '#ff8fb8', 74, 156], ['musaeus', '#ff9440', 168, 178],
+    ['urania', '#6fa8ff', 232, 176], ['arion', '#33c4c0', 148, 176], ['melpo', '#a78bfa', 292, 176], ['linus', '#ffd84d', 206, 182], ['thalia', '#ff6b4a', 344, 200]
+  ]
+  const wide = 1536 / bars.length
+  bars.forEach(([name, color, tall, head], i) => {
+    const bar = document.createElement('div')
+    bar.className = 'bar'
+    bar.style.cssText = `left:${i * wide + 5}px;width:${wide - 10}px;height:${tall}px`
+    bar.innerHTML = `<i style="background:${color}"></i><img src="../../src/renderer/public/heads/${name}.webp" height="${head}">`
+    document.querySelector('.banner').append(bar)
+  })
+</script>

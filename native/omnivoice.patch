@@ -1,0 +1,277 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index df71b4c..680f7ef 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -199,3 +199,10 @@ target_include_directories(test-abi-c PRIVATE
+ target_link_libraries(test-abi-c PRIVATE omnivoice-core)
+ link_ggml_backends(test-abi-c)
+ 
++
++# Calliope: the program the app talks to. Its source lives with the app.
++if(CALLIOPE_NATIVE)
++    add_executable(calliope-voice ${CALLIOPE_NATIVE}/calliope-voice.cpp)
++    target_link_libraries(calliope-voice PRIVATE omnivoice-core yyjson)
++    link_ggml_backends(calliope-voice)
++endif()
+diff --git a/src/backend.h b/src/backend.h
+index 2b7dcc0..71d5bc3 100644
+--- a/src/backend.h
++++ b/src/backend.h
+@@ -27,6 +27,14 @@ struct BackendPair {
+ // Used for GGML CPU thread count: GEMM shares SIMD units across hyperthreads,
+ // so one thread per physical core is optimal.
+ static int backend_cpu_n_threads(void) {
++    // Calliope: let the app choose, since half the logical cores is a poor
++    // guess on processors that mix fast and slow cores.
++    if (const char * env = std::getenv("OV_THREADS")) {
++        const int wanted = std::atoi(env);
++        if (wanted > 0) {
++            return wanted;
++        }
++    }
+     int n = (int) std::thread::hardware_concurrency() / 2;
+     return n > 0 ? n : 1;
+ }
+diff --git a/src/maskgit-tts.h b/src/maskgit-tts.h
+index 2fbbe5a..bde970c 100644
+--- a/src/maskgit-tts.h
++++ b/src/maskgit-tts.h
+@@ -18,6 +18,7 @@
+ #include <cmath>
+ #include <cstdint>
+ #include <cstdio>
++#include <cstdlib>
+ #include <vector>
+ 
+ struct MaskgitConfig {
+@@ -28,6 +29,9 @@ struct MaskgitConfig {
+     float    position_temperature = 5.0f;
+     float    class_temperature    = 0.0f;
+     uint64_t seed                 = 42;  // only consulted when temperatures > 0
++    // Calliope: told after every step, and may stop the work by returning false.
++    bool (*on_step)(int step, int of, void * user_data) = nullptr;
++    void * on_step_user_data                            = nullptr;
+ };
+ 
+ // Build the cosine timesteps: t_shift * t / (1 + (t_shift - 1) * t) on
+@@ -175,6 +179,29 @@ static std::vector<int32_t> maskgit_generate(PipelineTTS *         pt,
+     pipeline_tts_llm_batched_ctx_init(&batched_ctx, prompt->audio_mask.data(), prompt->attention_mask.data(), B_prime,
+                                       S);
+ 
++    // Calliope: without padding. The uncond row is only T long, but sharing a
++    // batch stretched it to S and forced an attention mask on both rows.
++    const bool           apart = !dump_dir && !std::getenv("OV_PADDED");
++    std::vector<int32_t> uncond_ids;
++    MaskgitBatchedCtx    cond_ctx;
++    MaskgitBatchedCtx    uncond_ctx;
++    if (apart) {
++        pipeline_tts_llm_batched_ctx_init(&cond_ctx, prompt->audio_mask.data(), NULL, 1, S);
++        pipeline_tts_llm_batched_ctx_init(&uncond_ctx, prompt->audio_mask.data() + S, NULL, 1, T);
++        uncond_ids.resize((size_t) K * (size_t) T);
++        for (int k = 0; k < K; k++) {
++            const int32_t * row = prompt->input_ids.data() + ((size_t) K + (size_t) k) * (size_t) S;
++            std::copy(row, row + T, uncond_ids.begin() + (size_t) k * (size_t) T);
++        }
++    }
++    auto release = [&]() {
++        pipeline_tts_llm_batched_ctx_free(pt, &batched_ctx);
++        if (apart) {
++            pipeline_tts_llm_batched_ctx_free(pt, &cond_ctx);
++            pipeline_tts_llm_batched_ctx_free(pt, &uncond_ctx);
++        }
++    };
++
+     for (int step = 0; step < cfg.num_step; step++) {
+         int k_demask = sched[step];
+         if (k_demask <= 0) {
+@@ -183,8 +210,28 @@ static std::vector<int32_t> maskgit_generate(PipelineTTS *         pt,
+ 
+         const char *                                hidden_dump = (step == 0 && dump_dir) ? dump_dir : nullptr;
+         const std::chrono::steady_clock::time_point fwd_t0      = std::chrono::steady_clock::now();
+-        std::vector<float>                          logits_full =
+-            pipeline_tts_llm_forward_batched(pt, prompt->input_ids.data(), &batched_ctx, K, T, hidden_dump);
++        std::vector<float>                          logits_full;
++        if (apart) {
++            logits_full = pipeline_tts_llm_forward_batched(pt, prompt->input_ids.data(), &cond_ctx, K, T, nullptr);
++            std::vector<float> free_logits;
++            if (cfg.guidance_scale != 0.0f && !logits_full.empty()) {
++                free_logits = pipeline_tts_llm_forward_batched(pt, uncond_ids.data(), &uncond_ctx, K, T, nullptr);
++            } else {
++                free_logits.assign(logits_full.size(), 0.0f);
++            }
++            logits_full.insert(logits_full.end(), free_logits.begin(), free_logits.end());
++            // Two graphs cannot share the scheduler, so if either needed it,
++            // build it again next time.
++            if (!cond_ctx.lm_graph.direct) {
++                pipeline_tts_llm_batched_ctx_free(pt, &cond_ctx);
++            }
++            if (!uncond_ctx.lm_graph.direct) {
++                pipeline_tts_llm_batched_ctx_free(pt, &uncond_ctx);
++            }
++        } else {
++            logits_full =
++                pipeline_tts_llm_forward_batched(pt, prompt->input_ids.data(), &batched_ctx, K, T, hidden_dump);
++        }
+         const std::chrono::steady_clock::time_point fwd_t1 = std::chrono::steady_clock::now();
+         fwd_total_ms += std::chrono::duration<double, std::milli>(fwd_t1 - fwd_t0).count();
+ 
+@@ -197,7 +244,7 @@ static std::vector<int32_t> maskgit_generate(PipelineTTS *         pt,
+         const size_t expected      = audio_only ? 2 * per_audio : (size_t) B_prime * per_full_item;
+         if (logits_full.size() != expected) {
+             fprintf(stderr, "[MaskGIT] FATAL: forward returned %zu f32 (expected %zu)\n", logits_full.size(), expected);
+-            pipeline_tts_llm_batched_ctx_free(pt, &batched_ctx);
++            release();
+             return {};
+         }
+ 
+@@ -350,10 +397,15 @@ static std::vector<int32_t> maskgit_generate(PipelineTTS *         pt,
+             prompt->input_ids[((size_t) 0 * K + k) * S + (size_t) (audio_start_cond + t)] = v;
+             // uncond row: input_ids[1, k, t]
+             prompt->input_ids[((size_t) 1 * K + k) * S + (size_t) t]                      = v;
++            if (apart) {
++                uncond_ids[(size_t) k * (size_t) T + (size_t) t] = v;
++            }
+         }
+ 
+-        fprintf(stderr, "[MaskGIT-Step] %d/%d demask=%d remaining=%d\n", step + 1, cfg.num_step, k_demask,
+-                (int) std::count(tokens.begin(), tokens.end(), mask_id));
++        if (cfg.on_step && !cfg.on_step(step + 1, cfg.num_step, cfg.on_step_user_data)) {
++            release();
++            return {};
++        }
+     }
+ 
+     fprintf(stderr, "[MaskGIT] Total LM forward: %.2f ms across %d steps (avg %.2f ms/step)\n", fwd_total_ms,
+@@ -363,6 +415,6 @@ static std::vector<int32_t> maskgit_generate(PipelineTTS *         pt,
+         *ctr_lo_inout = ctr_lo;
+     }
+ 
+-    pipeline_tts_llm_batched_ctx_free(pt, &batched_ctx);
++    release();
+     return tokens;
+ }
+diff --git a/src/omnivoice.cpp b/src/omnivoice.cpp
+index 01b5409..0f8d15a 100644
+--- a/src/omnivoice.cpp
++++ b/src/omnivoice.cpp
+@@ -207,6 +207,8 @@ void ov_tts_default_params(struct ov_tts_params * p) {
+     p->dump_dir                = nullptr;
+     p->cancel                  = nullptr;
+     p->cancel_user_data        = nullptr;
++    p->on_step                 = nullptr;
++    p->on_step_user_data       = nullptr;
+     p->on_chunk                = nullptr;
+     p->on_chunk_user_data      = nullptr;
+     p->postproc                = true;
+diff --git a/src/omnivoice.h b/src/omnivoice.h
+index d0170eb..6b71a9c 100644
+--- a/src/omnivoice.h
++++ b/src/omnivoice.h
+@@ -54,7 +54,7 @@ extern "C" {
+ // There is no separate semver triple. The runtime build identity is the
+ // git short hash + commit date string returned by ov_version(); for
+ // binding compat checks, OV_ABI_VERSION is the only number that matters.
+-#define OV_ABI_VERSION 4
++#define OV_ABI_VERSION 5
+ 
+ // Returns a static string of the form "<git-hash> (<date>)" identifying
+ // the exact commit this binary was built from. Safe to call from any
+@@ -252,6 +252,11 @@ struct ov_tts_params {
+     // either way. Tail field: kept last for ABI growth, read only when
+     // abi_version >= 3. The streaming path always post filters.
+     bool postproc;
++
++    // Calliope, since ABI 5: told after every MaskGIT step. Returning false
++    // stops the synthesis within one step instead of within one chunk.
++    bool (*on_step)(int step, int of, void * user_data);
++    void * on_step_user_data;
+ };
+ 
+ // Initialise to the standard defaults. Strings NULL, T_override 0,
+diff --git a/src/pipeline-tts.cpp b/src/pipeline-tts.cpp
+index 24871ac..abdc246 100644
+--- a/src/pipeline-tts.cpp
++++ b/src/pipeline-tts.cpp
+@@ -449,13 +449,20 @@ static bool lm_batched_graph_build(PipelineTTS * pt, MaskgitBatchedCtx * ctx, in
+         qwen3_build_layers(gctx, cfg, pt->lm.layers, pt->lm.final_norm, inputs_embeds, t_positions, t_attn, S,
+                            pt->use_flash_attn, pt->clamp_fp16, nullptr, nullptr, -1, nullptr, B_prime);
+ 
++    // Calliope: one row on its own (B' = 1). Only the audio window is read, so
++    // only that goes through the heads.
++    const bool one_row = B_prime == 1 && T_audio > 0;
++    if (one_row) {
++        hidden = ggml_view_2d(gctx, hidden, H, T_audio, hidden->nb[1], (size_t) (S - T_audio) * hidden->nb[1]);
++    }
++
+     // audio_heads readout. hidden is [H, S, B_prime], audio_heads is [H, V*K],
+     // mul_mat returns [V*K, S, B_prime] which we reshape to [V, K, S, B_prime].
+     // Linear memory order [B_prime, S, K, V] matches the per-item layout the
+     // single forward returns (V*K*S floats per row, B' rows stacked), so the
+     // MaskGIT decoder reads it without further reshuffle.
+     struct ggml_tensor * logits_flat = ggml_mul_mat(gctx, pt->lm.audio_heads, hidden);
+-    struct ggml_tensor * logits      = ggml_reshape_4d(gctx, logits_flat, V, K, S, B_prime);
++    struct ggml_tensor * logits      = ggml_reshape_4d(gctx, logits_flat, V, K, one_row ? T_audio : S, B_prime);
+     ggml_set_name(logits, "audio_logits");
+ 
+     // Audio truncation: with T_audio > 0 the decoder only reads the audio
+@@ -464,7 +471,10 @@ static bool lm_batched_graph_build(PipelineTTS * pt, MaskgitBatchedCtx * ctx, in
+     // GPU->CPU transfer to 2 * V * K * T_audio floats. Math is identical.
+     struct ggml_tensor * cond_audio   = nullptr;
+     struct ggml_tensor * uncond_audio = nullptr;
+-    if (T_audio > 0) {
++    if (one_row) {
++        cond_audio = logits;
++        ggml_set_output(cond_audio);
++    } else if (T_audio > 0) {
+         size_t               cond_offset = (size_t) (S - T_audio) * logits->nb[2] + (size_t) 0 * logits->nb[3];
+         struct ggml_tensor * cond_view =
+             ggml_view_4d(gctx, logits, V, K, T_audio, 1, logits->nb[1], logits->nb[2], logits->nb[3], cond_offset);
+@@ -485,7 +495,9 @@ static bool lm_batched_graph_build(PipelineTTS * pt, MaskgitBatchedCtx * ctx, in
+     struct ggml_cgraph * graph = ggml_new_graph_custom(gctx, n_max_nodes, false);
+     if (T_audio > 0) {
+         ggml_build_forward_expand(graph, cond_audio);
+-        ggml_build_forward_expand(graph, uncond_audio);
++        if (uncond_audio) {
++            ggml_build_forward_expand(graph, uncond_audio);
++        }
+     } else {
+         ggml_build_forward_expand(graph, logits);
+     }
+@@ -643,9 +655,11 @@ std::vector<float> pipeline_tts_llm_forward_batched(PipelineTTS *       pt,
+     std::vector<float> out;
+     if (T_audio > 0) {
+         const size_t per_audio = (size_t) V * (size_t) K * (size_t) T_audio;
+-        out.resize(2 * per_audio);
++        out.resize((ctx->lm_uncond_audio ? 2 : 1) * per_audio);
+         ggml_backend_tensor_get(ctx->lm_cond_audio, out.data(), 0, per_audio * sizeof(float));
+-        ggml_backend_tensor_get(ctx->lm_uncond_audio, out.data() + per_audio, 0, per_audio * sizeof(float));
++        if (ctx->lm_uncond_audio) {
++            ggml_backend_tensor_get(ctx->lm_uncond_audio, out.data() + per_audio, 0, per_audio * sizeof(float));
++        }
+     } else {
+         const size_t n = ggml_nelements(ctx->lm_logits);
+         out.resize(n);
+@@ -1428,6 +1442,10 @@ ov_status pipeline_tts_synthesize(PipelineTTS *         pt,
+     mg_cfg.position_temperature = params->mg_position_temperature;
+     mg_cfg.class_temperature    = params->mg_class_temperature;
+     mg_cfg.seed                 = params->mg_seed;
++    if (params->abi_version >= 5) {
++        mg_cfg.on_step           = params->on_step;
++        mg_cfg.on_step_user_data = params->on_step_user_data;
++    }
+ 
+     // Cancel context threaded into the long-form helpers. NULL callback
+     // disables polling; triggered starts at false and flips on the first
+diff --git a/vendor/cpp-httplib/CMakeLists.txt b/vendor/cpp-httplib/CMakeLists.txt
+index a27404d..9b1d390 100644
+--- a/vendor/cpp-httplib/CMakeLists.txt
++++ b/vendor/cpp-httplib/CMakeLists.txt
+@@ -13,3 +13,8 @@ endif()
+ if(WIN32)
+     target_link_libraries(httplib PRIVATE ws2_32)
+ endif()
++
++# CreateFile2 is only declared for Windows 8 and later; mingw targets older by default.
++if(MINGW)
++    target_compile_definitions(httplib PUBLIC _WIN32_WINNT=0x0A00 WINVER=0x0A00)
++endif()

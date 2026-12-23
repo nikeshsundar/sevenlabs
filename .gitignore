@@ -1,0 +1,13 @@
+node_modules/
+/out/
+/app/
+/dist/
+/release/
+/models/
+/native/bin/
+/bench/out/
+/bench/src/
+/bench/toolchain/
+/bench/build/
+__pycache__/
+*.tsbuildinfo
