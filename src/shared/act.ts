@@ -137,14 +137,17 @@ function repitch(samples: Float32Array, rate: number, factor: number, melody: nu
       out[to]! += samples[from]! * window
       weight[to]! += window
     }
+    // From beat to beat as the voice itself went, so that what is not changed stays exactly as it was.
+    // Counting the beats anew from the pitch falls beside them, and that sounds like a robot.
+    const ahead = nearest + 1 < marks.length ? marks[nearest + 1]! - mark : beat
     if (!hertz) {
-      write += hop
+      write += ahead
       continue
     }
     const seconds = write / rate
     const wobble = tremble * (0.55 * Math.sin(2 * Math.PI * 5.6 * seconds) + 0.3 * Math.sin(2 * Math.PI * 8.3 * seconds + 1))
     const wanted = middle * factor * (hertz / middle) ** melody * 2 ** (wobble / 12)
-    write += rate / Math.min(HIGHEST * 1.5, Math.max(LOWEST * 0.7, wanted))
+    write += (ahead * hertz) / Math.min(HIGHEST * 1.5, Math.max(LOWEST * 0.7, wanted))
   }
   for (let i = 0; i < out.length; i++) out[i]! /= Math.max(0.35, weight[i]!)
   return out

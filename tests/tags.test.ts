@@ -99,6 +99,19 @@ describe('acting', () => {
     expect(spread(higher).middle / spread(hum()).middle).toBeCloseTo(2 ** (3 / 12), 1)
   })
 
+  it('leaves the beats of the voice in their places', () => {
+    const before = hum()
+    const after = act(before, rate, { ...plain, melody: 1.00001 })
+    let wrong = 0
+    let all = 0
+    // Not the first and last moment, where the pitch cannot be seen yet.
+    for (let i = rate * 0.1; i < rate * 0.9; i++) {
+      wrong += (after[i]! - before[i]!) ** 2
+      all += before[i]! ** 2
+    }
+    expect(wrong / all).toBeLessThan(0.01)
+  })
+
   it('makes the melody flat or wide', () => {
     const { wide } = spread(hum())
     expect(spread(act(hum(), rate, { ...plain, melody: 0.3 })).wide).toBeLessThan(wide * 0.5)

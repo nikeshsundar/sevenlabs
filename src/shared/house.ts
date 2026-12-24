@@ -7,8 +7,8 @@ const TEN = ['Thalia', 'Clio', 'Erato', 'Urania', 'Melpo', 'Orpheus', 'Linus', '
 
 /** The mixed ones, in the order of blends.json. The ten are calm. These two are not. */
 const MIXED: Record<string, { pace: number; body: Body }> = {
-  Atlas: { pace: 1.1, body: { size: 1.15, pitch: -4, melody: 1.1, chest: 4, edge: 3, press: 2.5, loud: 0.115 } },
-  Hera: { pace: 1.15, body: { size: 1.03, pitch: 0, melody: 1.1, chest: 2, edge: 2, press: 2.5, loud: 0.11 } }
+  Atlas: { pace: 1.1, body: { size: 1.13, chest: 2, edge: 2, loud: 0.095 } },
+  Hera: { pace: 1.12, body: { size: 1.04, chest: 1.5, edge: 1, loud: 0.095 } }
 }
 
 const voice = (name: string, sid: number): Voice => ({ id: `house-${sid}`, name, kind: 'house', sid })

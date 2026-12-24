@@ -43,17 +43,21 @@ describe('the body of a voice', () => {
   const rate = 44100
   const hum = Float32Array.from({ length: rate }, (_, i) => 0.1 * (1 + Math.sin((2 * Math.PI * 3 * i) / rate)) * Math.sin((2 * Math.PI * 200 * i) / rate))
   const loudness = (sound: Float32Array): number => Math.sqrt(sound.reduce((sum, x) => sum + x * x, 0) / sound.length)
-  const body = { size: 1, pitch: 0, melody: 1, chest: 0, edge: 0, press: 1, loud: 0.1 }
+  const body = { size: 1, chest: 0, edge: 0, loud: 0.1 }
 
   it('makes it larger, as loud as it should be, and never too loud', () => {
     expect(embody(hum, rate, { ...body, size: 1.05 })).toHaveLength(Math.round(rate * 1.05))
     expect(loudness(embody(hum, rate, body))).toBeCloseTo(0.1, 2)
-    expect(embody(hum, rate, { ...body, loud: 0.6, press: 3, chest: 6, edge: 6 }).every((x) => Math.abs(x) < 1)).toBe(true)
+    expect(embody(hum, rate, { ...body, loud: 0.6, chest: 6, edge: 6 }).every((x) => Math.abs(x) < 1)).toBe(true)
   })
 
-  it('brings quiet and loud closer together', () => {
-    const uneven = (sound: Float32Array): number => loudness(sound.subarray(rate * 0.05, rate * 0.12)) / loudness(sound.subarray(rate * 0.22, rate * 0.28))
-    expect(uneven(embody(hum, rate, { ...body, press: 3 }))).toBeLessThan(uneven(embody(hum, rate, body)) * 0.75)
+  it('makes silence more silent, and leaves the words alone', () => {
+    const words = Float32Array.from({ length: rate }, (_, i) => (i < rate / 2 ? 0.3 : 0.001) * Math.sin((2 * Math.PI * 200 * i) / rate))
+    const made = embody(words, rate, body)
+    const gap = (sound: Float32Array): number => loudness(sound.subarray(rate * 0.8, rate * 0.95)) / loudness(sound.subarray(rate * 0.1, rate * 0.4))
+    expect(gap(made)).toBeLessThan(gap(words) * 0.5)
+    const [first, middle] = [loudness(made.subarray(rate * 0.05, rate * 0.1)), loudness(made.subarray(rate * 0.2, rate * 0.4))]
+    expect(first / middle).toBeCloseTo(1, 2)
   })
 
   it('leaves the ten as they were', () => {
