@@ -2,7 +2,7 @@
  * Makes the app for Android: npm run android
  *
  * Needs a JDK, 17 or newer, and the Android SDK, whose folder is in ANDROID_HOME.
- * Everything else is fetched. The app ends up in dist/Calliope.apk.
+ * Everything else is fetched. The app ends up in dist, as calliope.v1.5.apk or whatever its version is.
  */
 import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
@@ -45,6 +45,8 @@ run(windows ? 'gradlew.bat' : './gradlew', process.argv.length > 2 ? process.arg
 const made = 'android/app/build/outputs/apk/release/app-release.apk'
 if (existsSync(made)) {
   mkdirSync('dist', { recursive: true })
-  copyFileSync(made, 'dist/Calliope.apk')
-  console.log(`dist/Calliope.apk is ready, ${(statSync(made).size / 1e6).toFixed(0)} MB.`)
+  const version = /versionName '([^']+)'/.exec(readFileSync('android/app/build.gradle', 'utf8'))[1]
+  const app = `dist/calliope.v${version}.apk`
+  copyFileSync(made, app)
+  console.log(`${app} is ready, ${(statSync(made).size / 1e6).toFixed(0)} MB.`)
 }

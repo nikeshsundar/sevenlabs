@@ -40,11 +40,29 @@ By seven the whole street smells of bread. Even the gulls seem to be in a good m
 
 /** Finished lines by key. Changing one line, or going back to an old voice, makes nothing twice. */
 const takes = new Map<string, Take>()
-const MOST_TAKES = 600
+const MOST_TAKES = PHONE ? 200 : 600
 const seeds = new Map<string, number>()
 const failures = new Map<string, string>()
 /** Lines that were made but do not say what they should. */
 const doubts = new Map<string, string>()
+
+/** What is read in the place of the person's own text: a chapter of a book. */
+export interface Loaded {
+  /** The book. */
+  title: string
+  /** A name for the sound, when it is saved. */
+  name: string
+  text: string
+  /** Where in the text to begin. */
+  place: number
+  /** Another line is read, and this is where it starts. */
+  moved(place: number): void
+  /** The person corrected the text. */
+  changed(text: string): void
+  /** It was read to the end. True: there is more, and it will be loaded. */
+  next(): boolean
+}
+let loaded: Loaded | null = null
 
 /** Why the reading did not start. It stays until something is changed. */
 let problem = ''
@@ -71,12 +89,16 @@ function toParts(): Part[] {
   const { voice, speed, quality } = state.settings
   const own = state.voice?.kind === 'own'
   // The studio voice says a line again when a word is wrong. Short lines cost less.
-  return toLines(text.value, own ? { least: 50, most: 160 } : undefined).map((line) => {
+  const all = toLines(text.value, own ? { least: 50, most: 160 } : undefined).map((line) => {
     const lang = languageFor(line.text, state.settings.lang)
     const base = JSON.stringify([line.text, lang, voice, speed, own && quality])
     const seed = seeds.get(base) ?? 1
     return { line, lang, base, seed, key: `${seed} ${base}`, span: make('span', line.text, 'line') }
   })
+  if (!loaded || own) return all
+  // A few words of Greek must not keep a whole book from being read.
+  const able = all.filter((part) => HOUSE_LANGUAGES.includes(part.lang))
+  return able.length > all.length / 2 ? able : all
 }
 
 /** The next line worth making: from where the listener is, then the ones before. */
@@ -165,6 +187,7 @@ function listen(index: number, from = 0, delay = 0): void {
   if (!part) return
   now = index
   resumeAt = from
+  if (loaded) loaded.moved(places()[index] ?? 0)
   failures.delete(part.key)
   const take = takes.get(part.key)
   if (!take) {
@@ -183,6 +206,7 @@ function listen(index: number, from = 0, delay = 0): void {
       delay,
       ended: () => {
         if (index + 1 < parts.length) return listen(index + 1, 0, part.line.pause)
+        if (loaded?.next()) return
         phase = 'still'
         now = 0
         resumeAt = 0
@@ -220,17 +244,16 @@ const places = (): number[] => placesOf(text.value, parts.map((part) => part.lin
 const lineAt = (place: number): number => Math.max(0, places().findLastIndex((start) => start <= place))
 
 /** From writing to listening. */
-function begin(): void {
+function begin(cursor = text.selectionStart): void {
   parts = toParts()
   problem = parts.length ? cannot() : 'There is nothing to read yet.'
   if (problem) {
-    if (!parts.length) text.focus()
+    if (!parts.length && !PHONE) text.focus()
     return paint()
   }
   failures.clear()
   listening = true
   // Start with the line the cursor is in, unless it is at the very end.
-  const cursor = text.selectionStart
   now = cursor < text.value.trimEnd().length ? lineAt(cursor) : 0
   resumeAt = 0
   showReading()
@@ -239,7 +262,7 @@ function begin(): void {
   listen(now)
 }
 
-function write(): void {
+function write(focus = true): void {
   if (!listening) return
   listening = false
   rest()
@@ -247,9 +270,49 @@ function write(): void {
   const at = places()[now]
   reading.hidden = true
   text.hidden = false
-  text.focus()
+  if (focus) text.focus()
   if (at !== undefined) text.setSelectionRange(at, at)
   paint()
+}
+
+/** Reads a chapter, or shows the person's own text again. */
+export function load(one: Loaded | null, go = false): void {
+  // The end of the last chapter is quiet already, but it still counts as reading.
+  write(false)
+  clearTimeout(saving)
+  if (!loaded && one) void state.change({ text: text.value })
+  loaded = one
+  text.value = one ? one.text : state.settings.text
+  problem = ''
+  const lang = languageFor(text.value, state.settings.lang)
+  if (lang !== state.settings.lang) choose({ lang })
+  text.scrollTop = 0
+  if (one && go) begin(one.place)
+  else {
+    text.setSelectionRange(one?.place ?? 0, one?.place ?? 0)
+    paint()
+  }
+}
+
+/** What the keys of the phone, its lock screen and earphones do. */
+function press(what: string): void {
+  if (what === 'next' && listening) {
+    if (now + 1 < parts.length) listen(now + 1)
+    else loaded?.next()
+  } else if (what === 'previous' && listening) listen(Math.max(0, now - 1))
+  else if (what === 'pause') phase !== 'still' && pause()
+  else if (what === 'play') phase === 'still' && toggle()
+  else if (what === 'toggle') toggle()
+}
+
+let told = ''
+/** Lets the lock screen show what is read. */
+function tell(): void {
+  const news = { going: phase !== 'still', open: listening, title: loaded?.title ?? 'Calliope', line: parts[now]?.line.text ?? '' }
+  const key = JSON.stringify(news)
+  if (key === told) return
+  told = key
+  state.dispatchEvent(new CustomEvent('reading', { detail: news }))
 }
 
 function sayAgain(): void {
@@ -343,6 +406,7 @@ function paint(): void {
     parts[now]?.span.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
 
+  tell()
   playButton.textContent = !listening ? 'Speak' : phase === 'still' ? 'Play' : 'Pause'
   again.hidden = edit.hidden = !listening
   example.hidden = listening || text.value !== ''
@@ -429,7 +493,9 @@ text.oninput = () => {
   const lang = languageFor(text.value, state.settings.lang)
   if (lang !== state.settings.lang) choose({ lang })
   clearTimeout(saving)
-  saving = setTimeout(() => void state.change({ text: text.value }), 600)
+  const { value } = text
+  if (loaded) saving = setTimeout(loaded.changed, 600, value)
+  else saving = setTimeout(() => void state.change({ text: value }), 600)
 }
 voiceSelect.onchange = () => void state.use(voiceSelect.value)
 langSelect.onchange = () => choose({ lang: langSelect.value })
@@ -442,8 +508,8 @@ example.onclick = () => {
   begin()
 }
 again.onclick = sayAgain
-edit.onclick = write
-reading.ondblclick = write
+edit.onclick = () => write()
+reading.ondblclick = () => write()
 
 score.onclick = (event) => {
   if (!listening) return
@@ -460,7 +526,7 @@ save.onclick = async () => {
     all.set(piece, at)
     at += piece.length
   }
-  const name = text.value.trim().split(/\s+/).slice(0, 6).join(' ').replace(/[\\/:*?"<>|.]/g, '') || 'Reading'
+  const name = loaded?.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || text.value.trim().split(/\s+/).slice(0, 6).join(' ').replace(/[\\/:*?"<>|.]/g, '') || 'Reading'
   try {
     if (await window.calliope.save(`${name}.wav`, toWav(all, rate))) status.textContent = 'Saved.'
   } catch (error) {
@@ -492,6 +558,7 @@ export function startSpeak(): void {
   fillVoices()
   // On a phone, also when the next line is still in the making.
   state.addEventListener('hush', () => phase !== 'still' && pause())
+  state.addEventListener('press', (event) => press((event as CustomEvent<string>).detail))
   state.addEventListener('voices', () => {
     fillVoices()
     changed()
@@ -501,7 +568,6 @@ export function startSpeak(): void {
     fillLanguages()
     changed()
   })
-  state.addEventListener('hush', () => phase !== 'still' && pause())
   // Another page may have used the stage meanwhile.
   state.addEventListener('page', paint)
   window.calliope.onStep((id, part) => {

@@ -21,16 +21,21 @@ let playing = false
 let resumeAt = 0
 let frame = 0
 
-async function transcribe(file: File | undefined): Promise<void> {
+/** Opens a file, or takes what was just recorded. */
+export async function transcribe(file: File | (SoundData & { name: string }) | undefined): Promise<void> {
   input.value = ''
   if (!file || job) return
+  player.stop()
+  $('heard').hidden = true
+  $('drop').hidden = false
+  resumeAt = 0
   const id = crypto.randomUUID()
   job = id
   choose.hidden = true
   title = file.name.replace(/\.\w+$/, '')
   status.textContent = `Opening ${file.name}…`
   try {
-    sound = await decode(file, EAR_RATE)
+    sound = file instanceof File ? await decode(file, EAR_RATE) : file
     const long = clock(sound.samples.length / EAR_RATE)
     status.textContent = `Listening to ${file.name} (${long})…`
     progress.value = 0

@@ -1,5 +1,6 @@
 import type { SoundData } from '../../shared/bridge'
 import { PEAKS } from '../../shared/level'
+import { PHONE } from './dom'
 
 /** A finished sound. Kept as 16 bits, half the memory, since a long text has hundreds. */
 export interface Take {
@@ -133,7 +134,10 @@ export class Recorder {
     } catch (error) {
       const name = error instanceof DOMException ? error.name : ''
       if (name === 'NotFoundError') throw new Error('I cannot find a microphone.', { cause: error })
-      if (name === 'NotAllowedError') throw new Error('Windows does not let me use the microphone. See Settings, Privacy, Microphone.', { cause: error })
+      if (name === 'NotAllowedError') {
+        const help = PHONE ? 'Android does not let me use the microphone. See Settings, Apps, Calliope, Permissions.' : 'Windows does not let me use the microphone. See Settings, Privacy, Microphone.'
+        throw new Error(help, { cause: error })
+      }
       throw new Error('The microphone does not work. Is another program using it?', { cause: error })
     }
     try {

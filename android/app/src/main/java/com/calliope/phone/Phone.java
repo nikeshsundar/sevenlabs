@@ -11,9 +11,11 @@ import android.util.Base64;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -32,6 +34,7 @@ public class Phone {
     private final WebView web;
     private final Engine engine;
     private final Models models;
+    private final Inbox inbox;
     /** For what waits for the internet or the disk, so that a voice does not have to. */
     private final ExecutorService files = Executors.newSingleThreadExecutor();
     /** Finished sounds, until the page has fetched them. */
@@ -40,18 +43,30 @@ public class Phone {
     private volatile boolean closed;
     /** The question that waits until the person has chosen a place for a file. */
     private int saving;
+    private boolean savingSound;
 
     Phone(MainActivity activity, WebView web) {
         this.activity = activity;
         this.web = web;
         engine = Engine.of(activity);
         models = new Models(activity);
-        Reading.onHush = () -> run("fromPhone.hush()");
+        inbox = new Inbox(activity);
+        Reading.page = new Reading.Page() {
+            @Override
+            public void hush() {
+                run("fromPhone.hush()");
+            }
+
+            @Override
+            public void press(String what) {
+                run("fromPhone.press(" + JSONObject.quote(what) + ")");
+            }
+        };
     }
 
     void close() {
         closed = true;
-        Reading.onHush = null;
+        Reading.page = null;
         files.shutdownNow();
     }
 
@@ -129,6 +144,13 @@ public class Phone {
                         return "null";
                     });
                     break;
+                case "link":
+                    work(call, files, () -> {
+                        File into = inbox.fresh();
+                        Web.Page page = Web.fetch(about.getString("url"), into);
+                        return new JSONObject().put("path", inbox.offer(into)).put("url", page.url).put("type", page.type).toString();
+                    });
+                    break;
                 case "save":
                     activity.runOnUiThread(() -> askWhere(call, about.optString("name", "Calliope")));
                     break;
@@ -162,8 +184,34 @@ public class Phone {
     }
 
     @JavascriptInterface
-    public void playing(boolean on) {
-        activity.runOnUiThread(() -> Reading.set(activity, on));
+    public void reading(String json) {
+        try {
+            JSONObject news = new JSONObject(json);
+            boolean going = news.getBoolean("going");
+            boolean open = news.getBoolean("open");
+            String title = news.getString("title");
+            String line = news.getString("line");
+            activity.runOnUiThread(() -> {
+                if (!closed) Reading.set(activity, going, open, title, line);
+            });
+        } catch (JSONException error) {
+            Log.w("Calliope", error);
+        }
+    }
+
+    @JavascriptInterface
+    public void awake(boolean on) {
+        activity.stayAwake(on);
+    }
+
+    @JavascriptInterface
+    public void photo() {
+        activity.runOnUiThread(activity::takePhoto);
+    }
+
+    @JavascriptInterface
+    public String sent() {
+        return inbox.all();
     }
 
     @JavascriptInterface
@@ -182,12 +230,51 @@ public class Phone {
         return sounds.remove(path);
     }
 
+    InputStream file(String path) throws IOException {
+        return inbox.open(path);
+    }
+
+    // ---- What other apps and the camera send ------------------------------------------
+
+    private void arrived() {
+        // Before the page has loaded, this does nothing, and the page asks by itself.
+        run("window.fromPhone && fromPhone.sent()");
+    }
+
+    void take(Intent intent) {
+        files.execute(() -> {
+            try {
+                inbox.take(intent);
+                arrived();
+            } catch (JSONException | IOException | RuntimeException error) {
+                Log.w("Calliope", error);
+                String why = error.getMessage() != null ? error.getMessage() : "I cannot open this.";
+                activity.runOnUiThread(() -> Toast.makeText(activity, why, Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    void takeShot() {
+        files.execute(() -> {
+            File shot = Shot.file(activity);
+            File into = inbox.fresh();
+            if (shot.length() == 0 || !shot.renameTo(into)) return;
+            try {
+                inbox.add(into, "photo.jpg", "image/jpeg");
+                arrived();
+            } catch (JSONException error) {
+                Log.w("Calliope", error);
+            }
+        });
+    }
+
     // ---- Saving a file --------------------------------------------------------------
 
     private void askWhere(int call, String name) {
         if (saving != 0) answer(saving, "false");
         saving = call;
-        String kind = name.endsWith(".wav") ? "audio/x-wav" : name.endsWith(".txt") ? "text/plain" : "application/octet-stream";
+        savingSound = name.endsWith(".m4a");
+        String kind = name.endsWith(".m4a") ? "audio/mp4" : name.endsWith(".txt") ? "text/plain" : "application/octet-stream";
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(kind).putExtra(Intent.EXTRA_TITLE, name);
         try {
             activity.startActivityForResult(intent, MainActivity.SAVE);
@@ -204,9 +291,17 @@ public class Phone {
         if (call == 0) return;
         work(call, files, () -> {
             if (place == null) return "false";
+            File ready = collected("save");
+            if (savingSound) {
+                ready = new File(activity.getCacheDir(), "save.m4a");
+                Aac.encode(collected("save"), ready);
+            }
             try (OutputStream out = activity.getContentResolver().openOutputStream(place, "wt")) {
                 if (out == null) throw new IOException("Android does not let me write there.");
-                Files.copy(collected("save").toPath(), out);
+                Files.copy(ready.toPath(), out);
+            } finally {
+                collected("save").delete();
+                if (savingSound) ready.delete();
             }
             return "true";
         });
