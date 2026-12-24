@@ -4,7 +4,7 @@
 
 <br><br>
 
-**A voice studio that lives on your PC. Paste a text, and one of ten voices reads it to you.**<br>
+**A voice studio that lives on your PC. Paste a text, and one of ten voices and reads it to you.**<br>
 Or give it a few seconds of your own speech, and it reads as you. No cloud, no account, no credits to buy.
 
 **[watch it](#watch-it)** &nbsp;·&nbsp; **[get it](#get-it)** &nbsp;·&nbsp; **[the voices](#the-voices)** &nbsp;·&nbsp; **[your own](#your-own-voice)** &nbsp;·&nbsp; **[dictate](#talk-instead-of-typing)** &nbsp;·&nbsp; **[how it works](#how-it-works)** &nbsp;·&nbsp; **[what to expect](#what-to-expect)**
