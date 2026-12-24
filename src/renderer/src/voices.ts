@@ -26,11 +26,22 @@ const level = $<HTMLCanvasElement>('mic-level')
 const keeper = $<HTMLFormElement>('keeper')
 const name = $<HTMLInputElement>('voice-name')
 const consent = $<HTMLInputElement>('consent')
+const press = $<HTMLButtonElement>('invent')
 
 let passage = 0
 let recorder: Recorder | null = null
 let levels: number[] = []
 let draft: { id: string; sample: NonNullable<Draft['sample']> } | null = null
+
+/**
+ * One new voice at a time. A second one would take the place of the first, and
+ * hide the button that stops the microphone.
+ */
+function occupy(by: 'recording' | 'inventing' | 'something' | null): void {
+  record.disabled = by !== null && by !== 'recording'
+  fromFile.disabled = by !== null
+  press.disabled = by !== null && by !== 'inventing'
+}
 
 function drawLevel(): void {
   const { pen, width, height } = sharpen(level)
@@ -44,7 +55,7 @@ function drawLevel(): void {
 
 async function startRecording(): Promise<void> {
   player.stop()
-  record.disabled = true
+  occupy('something')
   status.textContent = ''
   levels = []
   try {
@@ -57,11 +68,13 @@ async function startRecording(): Promise<void> {
     })
     record.textContent = 'Stop'
     record.classList.add('on')
-    fromFile.disabled = true
+    occupy('recording')
+    // The person may have left while it was opened.
+    if ($('voices').hidden) void stopRecording()
   } catch (error) {
     status.textContent = why(error)
+    occupy(null)
   }
-  record.disabled = false
 }
 
 async function stopRecording(): Promise<void> {
@@ -70,7 +83,7 @@ async function stopRecording(): Promise<void> {
   recorder = null
   record.textContent = 'Record'
   record.classList.remove('on')
-  fromFile.disabled = false
+  occupy('something')
   await consider(await done.stop(), '', earFor(languageFor(PASSAGES[passage % PASSAGES.length]!, 'en')))
 }
 
@@ -99,7 +112,7 @@ async function invent(): Promise<void> {
   if (inventing) return window.calliope.stop(inventing)
   const id = crypto.randomUUID()
   inventing = id
-  const press = $<HTMLButtonElement>('invent')
+  occupy('inventing')
   press.textContent = 'Stop'
   inventStatus.textContent = 'Getting ready…'
   try {
@@ -108,17 +121,19 @@ async function invent(): Promise<void> {
     if (!made.sample) throw new Error('That one did not work out. Please try again.')
     inventStatus.textContent = ''
     offer({ ...made, complaint: null, sample: made.sample }, '', true)
-    player.play(made.sample)
+    // Not into a reading that was started on another page.
+    if (!$('voices').hidden) player.play(made.sample)
   } catch (error) {
     inventStatus.textContent = wasStopped(error) ? '' : why(error)
   }
   inventing = null
   press.textContent = 'Invent a voice'
+  occupy(null)
 }
 
 /** Finds the best part of a recording and shows it. */
 async function consider(recording: SoundData, called: string, ear: Ear): Promise<void> {
-  record.disabled = fromFile.disabled = true
+  occupy('something')
   status.textContent = 'Listening to it…'
   try {
     const made = await window.calliope.draft(recording, clean.checked, ear)
@@ -131,7 +146,7 @@ async function consider(recording: SoundData, called: string, ear: Ear): Promise
   } catch (error) {
     status.textContent = why(error)
   } finally {
-    record.disabled = fromFile.disabled = false
+    occupy(null)
   }
 }
 
@@ -146,12 +161,15 @@ function discard(): void {
 
 async function take(chosen: File | undefined): Promise<void> {
   file.value = ''
-  if (!chosen || recorder) return
+  // Dropped, while something else is going on.
+  if (!chosen || fromFile.disabled) return
+  occupy('something')
   status.textContent = 'Opening it…'
   try {
     await consider(await decode(chosen, 48_000), chosen.name.replace(/\.\w+$/, ''), state.settings.ear)
   } catch (error) {
     status.textContent = why(error)
+    occupy(null)
   }
 }
 
@@ -293,7 +311,7 @@ export function startVoices(): void {
   file.onchange = () => void take(file.files?.[0])
   $('hear-sample').onclick = () => draft && player.play(draft.sample)
   $('discard').onclick = discard
-  $('invent').onclick = () => void invent()
+  press.onclick = () => void invent()
   $('another').onclick = () => {
     discard()
     void invent()

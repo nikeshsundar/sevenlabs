@@ -39,11 +39,13 @@ export function keystrokes(text: string): Buffer {
 
 /**
  * Types into the window in front, without touching the clipboard.
- * False when Windows refused, as it does for programs that run as administrator.
+ * False when Windows refused, as it does for programs that run as administrator,
+ * and when the person does not let go of the hotkey.
  */
 export async function type(text: string): Promise<boolean> {
   // With Ctrl still down from the hotkey, every letter would be a shortcut.
   for (let i = 0; i < 40 && MODIFIERS.some(isDown); i++) await wait(25)
+  if (MODIFIERS.some(isDown)) return false
   const front = frontWindow()
   for (let at = 0; at < text.length; at += AT_ONCE) {
     if (frontWindow() !== front) return false

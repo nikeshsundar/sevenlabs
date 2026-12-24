@@ -1,7 +1,7 @@
 import { wasStopped, type Quality, type Settings, type Voice } from '../../shared/bridge'
 import { lookOf } from '../../shared/look'
 import { HOUSE_LANGUAGES, languageFor, languagesOf, nameOf } from '../../shared/languages'
-import { toLines, type Line } from '../../shared/lines'
+import { placesOf, toLines, type Line } from '../../shared/lines'
 import { toWav } from '../../shared/wav'
 import { player, toSamples, toTake, type Take } from './audio'
 import { $, clock, make, why } from './dom'
@@ -168,9 +168,10 @@ function listen(index: number, from = 0, delay = 0): void {
   failures.delete(part.key)
   const take = takes.get(part.key)
   if (!take) {
-    player.stop()
     // In the middle of a reading, every second of silence is one too many.
+    // Asked first, because stopping the player ends that reading.
     if (phase === 'still') patience = -1
+    player.stop()
     phase = 'waiting'
     void work()
     return paint()
@@ -195,9 +196,12 @@ function listen(index: number, from = 0, delay = 0): void {
     }
   )
   phase = 'playing'
+  patience = 0
   void work()
   paint()
-  requestAnimationFrame(follow)
+  // The line before may still be followed. Two at once would paint everything twice.
+  cancelAnimationFrame(frame)
+  frame = requestAnimationFrame(follow)
 }
 
 function pause(): void {
@@ -211,6 +215,10 @@ function toggle(): void {
   else pause()
 }
 
+const places = (): number[] => placesOf(text.value, parts.map((part) => part.line))
+/** The line that this place in the text belongs to. */
+const lineAt = (place: number): number => Math.max(0, places().findLastIndex((start) => start <= place))
+
 /** From writing to listening. */
 function begin(): void {
   parts = toParts()
@@ -223,12 +231,7 @@ function begin(): void {
   listening = true
   // Start with the line the cursor is in, unless it is at the very end.
   const cursor = text.selectionStart
-  const start = text.value.slice(0, cursor).replace(/\s+/g, ' ').trim().length
-  now = 0
-  if (cursor < text.value.trimEnd().length) {
-    let read = 0
-    while (now < parts.length - 1 && (read += parts[now]!.line.text.length + 1) <= start) now++
-  }
+  now = cursor < text.value.trimEnd().length ? lineAt(cursor) : 0
   resumeAt = 0
   showReading()
   text.hidden = true
@@ -241,12 +244,11 @@ function write(): void {
   listening = false
   rest()
   dropUnneeded()
-  const line = parts[now]?.line.text
+  const at = places()[now]
   reading.hidden = true
   text.hidden = false
   text.focus()
-  const at = line ? text.value.indexOf(line) : -1
-  if (at >= 0) text.setSelectionRange(at, at)
+  if (at !== undefined) text.setSelectionRange(at, at)
   paint()
 }
 
@@ -268,7 +270,10 @@ function changed(): void {
     const going = phase !== 'still'
     rest()
     if (problem) return write()
+    // Your own voices get shorter lines than the house voices, so the same place has another number.
+    const place = places()[now] ?? 0
     parts = toParts()
+    now = lineAt(place)
     showReading()
     dropUnneeded()
     resumeAt = 0
@@ -294,7 +299,7 @@ function showReading(): void {
       if (!getSelection()?.toString()) listen(i)
     }
     paragraph.append(part.span, ' ')
-    if (part.line.pause !== parts[0]!.line.pause || i === parts.length - 1 || part.line.pause > 0.5) {
+    if (i === parts.length - 1 || part.line.pause > 0.5) {
       reading.append(paragraph)
       paragraph = make('p')
     }
@@ -319,6 +324,7 @@ function bars(): Bar[] {
 }
 
 let shown = -1
+let frame = 0
 
 function paint(): void {
   const place = phase === 'playing' ? player.place : resumeAt
@@ -362,7 +368,7 @@ function paint(): void {
 function follow(): void {
   if (phase !== 'playing') return
   paint()
-  requestAnimationFrame(follow)
+  frame = requestAnimationFrame(follow)
 }
 
 // ---- Choices ------------------------------------------------------------------

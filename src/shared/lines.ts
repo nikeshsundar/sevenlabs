@@ -77,9 +77,11 @@ function breathe(sentence: string, most: number): string[] {
   if (letters.length <= most) return [sentence]
   // Not in the first third: a few stray words sound worse than a long line.
   const earliest = Math.floor(most / 3)
+  // 1,000 and 6:45 and 1939–1945, but not the space in "in 1939".
+  const insideNumber = (i: number): boolean => /\S/u.test(letters[i]!) && /\p{N}/u.test(letters[i + 1] ?? '')
   const cutAt = (mark: RegExp): number => {
     for (let i = most - 1; i >= earliest; i--) {
-      if (mark.test(letters[i]!) && !(letters[i] === ',' && /\p{N}/u.test(letters[i + 1] ?? ''))) return i + 1
+      if (mark.test(letters[i]!) && !insideNumber(i)) return i + 1
     }
     return -1
   }
@@ -132,4 +134,26 @@ export function toLines(text: string, cut: Cut = DEFAULT): Line[] {
   const end = lines.at(-1)
   if (end) end.pause = 0
   return lines
+}
+
+/**
+ * Where every line starts in the text it was cut from. Spaces are not compared,
+ * since a line has other ones than a text with wrapped lines and paragraphs.
+ */
+export function placesOf(text: string, lines: Pick<Line, 'text'>[]): number[] {
+  const places: number[] = []
+  let solid = ''
+  for (let i = 0; i < text.length; i++) {
+    if (/\s/u.test(text[i]!)) continue
+    solid += text[i]
+    places.push(i)
+  }
+  let from = 0
+  return lines.map((line) => {
+    const wanted = line.text.replace(/\s+/gu, '')
+    const found = solid.indexOf(wanted, from)
+    if (found < 0) return places[from] ?? text.length
+    from = found + wanted.length
+    return places[found]!
+  })
 }

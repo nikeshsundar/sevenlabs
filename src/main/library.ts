@@ -28,7 +28,8 @@ export class Library {
       .filter((entry) => entry.isDirectory())
       .flatMap((entry): Voice[] => {
         try {
-          const card = JSON.parse(readFileSync(join(this.folder, entry.name, 'voice.json'), 'utf8')) as Card
+          const card = JSON.parse(readFileSync(join(this.folder, entry.name, 'voice.json'), 'utf8')) as Partial<Card>
+          if (typeof card.name !== 'string' || typeof card.said !== 'string') return []
           return [{ id: entry.name, name: card.name, kind: 'own', said: card.said }]
         } catch {
           // Half deleted, or not ours.
