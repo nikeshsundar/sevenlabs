@@ -5,10 +5,18 @@
  * again without touching the others. Voice models also speak best when given
  * a sentence or two, neither three words nor a whole page.
  */
+import { stretchesOf, type Mood, type Reaction } from './tags'
+
 export interface Line {
   text: string
   /** Silence after it, in seconds. Longer at the end of a paragraph. */
   pause: number
+  /** How it is said, when the text has a direction like [excited] before it. */
+  mood?: Mood
+  /** A laugh or a sigh in the place of words. The text is the tag then. */
+  reaction?: Reaction
+  /** The part of the pause that the text asked for with [pause]. */
+  asked?: number
 }
 
 export interface Cut {
@@ -18,7 +26,7 @@ export interface Cut {
   most: number
 }
 
-const PAUSE = { sentence: 0.4, paragraph: 0.85 }
+const PAUSE = { sentence: 0.4, paragraph: 0.85, reaction: 0.12, turn: 0.15 }
 const DEFAULT: Cut = { least: 60, most: 260 }
 
 /** Words that end in a full stop without ending the sentence. */
@@ -32,6 +40,7 @@ const SHORT = new Set(
 const END = /[.!?…।॥。！？؟۔።။]/u
 /** Closing marks that belong to the sentence they follow. */
 const CLOSE = /["'”’»)\]}」』）】]/u
+const CLOSERS = /["'”’»)\]}」』）】\s]+$/u
 /** These scripts put no space after the end of a sentence. */
 const NO_SPACE = /[。！？]/u
 
@@ -106,34 +115,64 @@ export function toLines(text: string, cut: Cut = DEFAULT): Line[] {
     .filter(speakable)
 
   for (const paragraph of paragraphs) {
-    let held = ''
-    const put = (): void => {
-      if (speakable(held)) lines.push({ text: held, pause: PAUSE.sentence })
-      held = ''
-    }
-    for (const part of sentences(paragraph).flatMap((one) => breathe(one, cut.most))) {
-      const joined = held ? `${held}${NO_SPACE.test(held.at(-1)!) ? '' : ' '}${part}` : part
-      if (held && lengthOf(joined) > cut.most) {
-        put()
-        held = part
+    const { before, stretches } = stretchesOf(paragraph)
+    wait(lines, before)
+    if (!stretches.some((one) => one.reaction || speakable(one.text))) continue
+    for (const { text, mood, reaction, extra } of stretches) {
+      const from = lines.length
+      if (reaction) {
+        // A laugh follows closely, and so do the words after it.
+        if (from && lines[from - 1]!.pause === PAUSE.sentence) lines[from - 1]!.pause = PAUSE.reaction
+        lines.push({ text, pause: PAUSE.reaction, reaction })
       } else {
-        held = joined
+        addWords(lines, text, cut)
+        for (const line of lines.slice(from)) if (mood) line.mood = mood
+        // "But [whispers] nobody knows": in the middle of a sentence there is no long pause.
+        const last = lines.at(-1)
+        if (last && lines.length > from && !END.test(text.replace(CLOSERS, '').at(-1) ?? '')) last.pause = PAUSE.turn
       }
-      if (lengthOf(held) >= cut.least) put()
+      wait(lines, extra)
     }
-    // A short last sentence joins the one before it, so "Yes." is not alone.
-    const last = lines.at(-1)
-    if (held && last?.pause === PAUSE.sentence && lengthOf(held) < cut.least / 2 && lengthOf(last.text) + lengthOf(held) < cut.most) {
-      last.text += ` ${held}`
-      held = ''
-    }
-    put()
     const end = lines.at(-1)
-    if (end) end.pause = PAUSE.paragraph
+    if (end) end.pause += PAUSE.paragraph - Math.min(end.pause, PAUSE.sentence)
   }
   const end = lines.at(-1)
   if (end) end.pause = 0
   return lines
+}
+
+function wait(lines: Line[], seconds: number): void {
+  const last = lines.at(-1)
+  if (!last || !seconds) return
+  last.pause += seconds
+  last.asked = (last.asked ?? 0) + seconds
+}
+
+/** One stretch of words that are said in the same way. */
+function addWords(lines: Line[], words: string, cut: Cut): void {
+  const first = lines.length
+  let held = ''
+  const put = (): void => {
+    if (speakable(held)) lines.push({ text: held, pause: PAUSE.sentence })
+    held = ''
+  }
+  for (const part of sentences(words).flatMap((one) => breathe(one, cut.most))) {
+    const joined = held ? `${held}${NO_SPACE.test(held.at(-1)!) ? '' : ' '}${part}` : part
+    if (held && lengthOf(joined) > cut.most) {
+      put()
+      held = part
+    } else {
+      held = joined
+    }
+    if (lengthOf(held) >= cut.least) put()
+  }
+  // A short last sentence joins the one before it, so "Yes." is not alone.
+  const last = lines.length > first ? lines.at(-1) : undefined
+  if (held && last && lengthOf(held) < cut.least / 2 && lengthOf(last.text) + lengthOf(held) < cut.most) {
+    last.text += ` ${held}`
+    held = ''
+  }
+  put()
 }
 
 /**

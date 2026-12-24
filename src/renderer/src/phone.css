@@ -83,7 +83,10 @@
 }
 
 .phone .manner select {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 6px;
+  padding: 6px 11px;
 }
 
 .phone :is(#text, #reading) {

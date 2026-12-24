@@ -1,10 +1,13 @@
-import { wasStopped, type Quality, type Settings, type Voice } from '../../shared/bridge'
+import { wasStopped, type Quality, type Settings, type Spoken, type Voice } from '../../shared/bridge'
 import { lookOf } from '../../shared/look'
 import { HOUSE_LANGUAGES, languageFor, languagesOf, nameOf } from '../../shared/languages'
+import { act } from '../../shared/act'
 import { placesOf, toLines, type Line } from '../../shared/lines'
+import { complaintAbout, MENU, withoutTags } from '../../shared/tags'
 import { toWav } from '../../shared/wav'
 import { player, toSamples, toTake, type Take } from './audio'
 import { $, PHONE, clock, make, why } from './dom'
+import { reactionOf } from './reactions'
 import { drawScore, placeAt, type Bar } from './score'
 import { sound } from './stage'
 import { state } from './state'
@@ -33,10 +36,17 @@ const langSelect = $<HTMLSelectElement>('lang')
 const speedSelect = $<HTMLSelectElement>('speed')
 const qualitySelect = $<HTMLSelectElement>('quality')
 const example = $<HTMLButtonElement>('example')
+const feeling = $<HTMLSelectElement>('feeling')
 
 const EXAMPLE = `The harbour wakes up slowly, long before the first boats come home. A woman in a yellow coat unlocks the bakery and hums a tune.
 
 By seven the whole street smells of bread. Even the gulls seem to be in a good mood, and nobody is in a hurry.`
+
+const SCENE = `[excited] You came! I did not think you would actually come. [laughs]
+
+[whispers] Come in, quickly, before anybody sees us. [normal] Now sit down and tell me everything.
+
+[sad] So it is true. [sighs] He is not coming back. [pause] [angry] And nobody told me!`
 
 /** Finished lines by key. Changing one line, or going back to an old voice, makes nothing twice. */
 const takes = new Map<string, Take>()
@@ -66,6 +76,8 @@ let loaded: Loaded | null = null
 
 /** Why the reading did not start. It stays until something is changed. */
 let problem = ''
+/** Directions in the text that no voice understands. */
+let strange = ''
 
 let parts: Part[] = []
 let listening = false
@@ -90,15 +102,32 @@ function toParts(): Part[] {
   const own = state.voice?.kind === 'own'
   // The studio voice says a line again when a word is wrong. Short lines cost less.
   const all = toLines(text.value, own ? { least: 50, most: 160 } : undefined).map((line) => {
-    const lang = languageFor(line.text, state.settings.lang)
-    const base = JSON.stringify([line.text, lang, voice, speed, own && quality])
+    // "[laughs]" is not a word in any language.
+    const lang = line.reaction ? state.settings.lang : languageFor(line.text, state.settings.lang)
+    const base = JSON.stringify([line.text, lang, voice, speed, own && quality, line.mood, line.reaction])
     const seed = seeds.get(base) ?? 1
-    return { line, lang, base, seed, key: `${seed} ${base}`, span: make('span', line.text, 'line') }
+    return { line, lang, base, seed, key: `${seed} ${base}`, span: spanOf(line) }
   })
   if (!loaded || own) return all
   // A few words of Greek must not keep a whole book from being read.
   const able = all.filter((part) => HOUSE_LANGUAGES.includes(part.lang))
   return able.length > all.length / 2 ? able : all
+}
+
+function spanOf(line: Line): HTMLElement {
+  const span = make('span', line.reaction ? line.text.slice(1, -1) : line.text, 'line')
+  if (line.reaction) span.classList.add('reaction')
+  if (line.mood) span.title = line.mood.name
+  return span
+}
+
+/** One line as it will be heard. */
+async function sayLine(id: string, { line, lang, seed }: Part): Promise<Spoken> {
+  const { voice, speed, quality } = state.settings
+  if (line.reaction) return reactionOf(state.voice, line.reaction, seed)
+  const { mood } = line
+  const made = await window.calliope.say({ id, text: line.text, lang, voice, speed: speed * (mood?.speed ?? 1), quality, seed })
+  return mood ? { ...made, samples: act(made.samples, made.rate, mood) } : made
 }
 
 /** The next line worth making: from where the listener is, then the ones before. */
@@ -115,9 +144,8 @@ async function work(): Promise<void> {
   const mine = { key: part.key, id: crypto.randomUUID(), part: 0 }
   busy = mine
   paint()
-  const { voice, speed, quality } = state.settings
   try {
-    const made = await window.calliope.say({ id: mine.id, text: part.line.text, lang: part.lang, voice, speed, quality, seed: part.seed })
+    const made = await sayLine(mine.id, part)
     takes.set(part.key, toTake(made))
     if (made.heard === undefined) doubts.delete(part.key)
     else doubts.set(part.key, made.heard || 'nothing')
@@ -252,6 +280,7 @@ function begin(cursor = text.selectionStart): void {
     return paint()
   }
   failures.clear()
+  strange = loaded ? '' : complaintAbout(text.value)
   listening = true
   // Start with the line the cursor is in, unless it is at the very end.
   now = cursor < text.value.trimEnd().length ? lineAt(cursor) : 0
@@ -284,7 +313,7 @@ export function load(one: Loaded | null, go = false): void {
   loaded = one
   text.value = one ? one.text : state.settings.text
   problem = ''
-  const lang = languageFor(text.value, state.settings.lang)
+  const lang = languageFor(withoutTags(text.value), state.settings.lang)
   if (lang !== state.settings.lang) choose({ lang })
   text.scrollTop = 0
   if (one && go) begin(one.place)
@@ -358,13 +387,18 @@ function cannot(): string {
 function showReading(): void {
   reading.replaceChildren()
   let paragraph = make('p')
+  let mood = ''
   parts.forEach((part, i) => {
+    const { name = '' } = part.line.mood ?? {}
+    if (name && name !== mood) paragraph.append(make('i', name, 'mood'), ' ')
+    mood = part.line.reaction ? mood : name
     part.span.onclick = () => {
       if (!getSelection()?.toString()) listen(i)
     }
     paragraph.append(part.span, ' ')
-    if (i === parts.length - 1 || part.line.pause > 0.5) {
+    if (i === parts.length - 1 || part.line.pause - (part.line.asked ?? 0) > 0.5) {
       reading.append(paragraph)
+      mood = ''
       paragraph = make('p')
     }
   })
@@ -410,6 +444,7 @@ function paint(): void {
   playButton.textContent = !listening ? 'Speak' : phase === 'still' ? 'Play' : 'Pause'
   again.hidden = edit.hidden = !listening
   example.hidden = listening || text.value !== ''
+  feeling.hidden = listening
   const ready = parts.filter((part) => takes.has(part.key)).length
   save.disabled = !listening || ready < parts.length
 
@@ -426,6 +461,7 @@ function paint(): void {
   else if (doubt) status.textContent = `This line came out wrong. I heard: ${doubt}`
   else if (phase === 'waiting' && ready === 0 && !busy?.part) status.textContent = 'Getting the voice ready…'
   else if (phase === 'waiting' && patience) status.textContent = `Starts in a moment · ${ready} of ${parts.length} lines ready`
+  else if (strange) status.textContent = strange
   else if (ready < parts.length) status.textContent = `${clock(before)} · ${ready} of ${parts.length} lines ready`
   else status.textContent = `${clock(before)} of ${clock(total)}`
 }
@@ -490,7 +526,7 @@ text.oninput = () => {
   }
   problem = status.textContent = ''
   example.hidden = text.value !== ''
-  const lang = languageFor(text.value, state.settings.lang)
+  const lang = languageFor(withoutTags(text.value), state.settings.lang)
   if (lang !== state.settings.lang) choose({ lang })
   clearTimeout(saving)
   const { value } = text
@@ -506,6 +542,22 @@ example.onclick = () => {
   text.value = EXAMPLE
   text.dispatchEvent(new Event('input'))
   begin()
+}
+feeling.onchange = () => {
+  const { value } = feeling
+  feeling.value = ''
+  if (value === SCENE) text.value = `${text.value.trimEnd()}\n\n${SCENE}`.trim()
+  else {
+    // Where the person was writing, with a space on both sides.
+    const at = text.selectionStart
+    const before = text.value.slice(0, at)
+    const after = text.value.slice(at)
+    const tag = `${/\S$/.test(before) ? ' ' : ''}[${value}]${/^\s/.test(after) ? '' : ' '}`
+    text.setRangeText(tag, at, at, 'end')
+  }
+  text.dispatchEvent(new Event('input'))
+  // On a phone the keyboard would cover half of it.
+  if (!PHONE) text.focus()
 }
 again.onclick = sayAgain
 edit.onclick = () => write()
@@ -526,7 +578,7 @@ save.onclick = async () => {
     all.set(piece, at)
     at += piece.length
   }
-  const name = loaded?.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || text.value.trim().split(/\s+/).slice(0, 6).join(' ').replace(/[\\/:*?"<>|.]/g, '') || 'Reading'
+  const name = loaded?.name.replace(/[\\/:*?"<>|]/g, '').slice(0, 80) || withoutTags(text.value).trim().split(/\s+/).slice(0, 6).join(' ').replace(/[\\/:*?"<>|.]/g, '') || 'Reading'
   try {
     if (await window.calliope.save(`${name}.wav`, toWav(all, rate))) status.textContent = 'Saved.'
   } catch (error) {
@@ -555,6 +607,16 @@ export function startSpeak(): void {
   text.value = state.settings.text
   speedSelect.value = String(state.settings.speed)
   qualitySelect.value = state.settings.quality
+  feeling.replaceChildren(
+    Object.assign(new Option('Feelings', ''), { hidden: true }),
+    ...MENU.map(([label, tags]) => {
+      const group = Object.assign(document.createElement('optgroup'), { label })
+      group.append(...tags.map((tag) => new Option(tag[0]!.toUpperCase() + tag.slice(1), tag)))
+      return group
+    }),
+    document.createElement('hr'),
+    new Option('Show me a scene', SCENE)
+  )
   fillVoices()
   // On a phone, also when the next line is still in the making.
   state.addEventListener('hush', () => phase !== 'still' && pause())

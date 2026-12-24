@@ -550,6 +550,18 @@ main {
   color: var(--on-voice);
 }
 
+/* How it is said. Not read aloud. */
+.mood {
+  color: var(--soft);
+  font: 600 0.68em var(--display);
+  vertical-align: 0.1em;
+  margin-right: 5px;
+}
+
+.line.reaction {
+  font-style: italic;
+}
+
 .line.failed {
   text-decoration: underline wavy var(--danger) 1.5px;
   text-underline-offset: 6px;
