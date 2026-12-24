@@ -177,7 +177,7 @@ async function take(chosen: File | undefined): Promise<void> {
 
 async function sampleOf(voice: Voice): Promise<SoundData> {
   if (voice.kind === 'own') return window.calliope.sampleOf(voice.id)
-  const text = `Hello, I am ${voice.name}. Give me something to read, and I will take my time with it.`
+  const text = voice.kind === 'studio' ? `Hello, I am ${voice.name}. [chuckles] Give me something to read, and I will bring it to life.` : `Hello, I am ${voice.name}. Give me something to read, and I will take my time with it.`
   return window.calliope.say({ id: crypto.randomUUID(), text, lang: 'en', voice: voice.id, speed: 1, quality: 'best', seed: 1 })
 }
 
@@ -290,6 +290,8 @@ function list(): void {
   const own = state.voices.filter((one) => one.kind === 'own')
   $('own').hidden = !own.length
   $('own').replaceChildren(...own.map(item))
+  // Only the phone has a place for them.
+  document.getElementById('studio')?.replaceChildren(...state.voices.filter((one) => one.kind === 'studio').map(item))
   $('house').replaceChildren(...state.voices.filter((one) => one.kind === 'house').map(item))
 }
 

@@ -1,4 +1,4 @@
-import { HOUSE_LANGUAGES } from '../../shared/languages'
+import { spokenBy } from '../../shared/languages'
 import { levelAt } from '../../shared/level'
 import { lookOf } from '../../shared/look'
 import { $, color, forgetColors, make, sharpen } from './dom'
@@ -24,7 +24,7 @@ export function dress(): void {
   document.documentElement.style.setProperty('--voice', tint)
   forgetColors()
   choice.classList.toggle('long', voice.name.length > 9)
-  $('about').textContent = `Speaks ${voice.kind === 'house' ? HOUSE_LANGUAGES.length : 646} languages`
+  $('about').textContent = voice.about ? `${voice.about} · over the internet` : `Speaks ${spokenBy(voice.kind).length} languages`
   if (shown !== `${voice.id} ${voice.name}`) {
     const first = !shown
     shown = `${voice.id} ${voice.name}`

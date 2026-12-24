@@ -128,7 +128,7 @@ Start `Calliope.exe` in it. The folder can be moved anywhere and needs nothing e
 
 The ten voices also read on a phone, without the internet, and so do Atlas and Hera. You need Android 8 or newer, on a phone with a 64-bit ARM processor, which nearly every phone of the last years has.
 
-1. Bring `calliope.v1.8.apk` to the phone and open it. Android asks whether this source may install apps. Say yes.
+1. Bring `calliope.v1.9.apk` to the phone and open it. Android asks whether this source may install apps. Say yes.
 2. The first start fetches the voices once: 129 MB.
 3. Transcribing is there too, for English and 24 other European languages. Its model is another 488 MB, and only comes when you ask for it.
 
@@ -136,6 +136,7 @@ What the phone can do on top:
 
 - **Books.** Open a PDF, an e-book (EPUB), a text file or a web page. It finds the chapters, goes on to the next one by itself and remembers where you stopped.
 - **Atlas and Hera.** The ten are calm readers. These two are strong ones: a deep man and a commanding woman. They are mixed from the ten, and belong to nobody. The PC has them too.
+- **Studio voices.** Eight voices that laugh, whisper and follow any direction, like `[as if telling a secret]`. They speak on Google's computers with Gemini, so they need the internet and a [key of your own](https://aistudio.google.com/apikey). Google gets the text that they read. How much is free, Google decides.
 - **Feelings.** Write `[excited]`, `[whispers]`, `[laughs]` or `[pause]` into the text, or choose them under *Feelings*. The laughs are real ones of each voice. The feelings are made from pitch, melody, pace, loudness and breath: the voices themselves were never taught to act.
 - **A photo of a page**, in English or Hindi.
 - **Share.** Select words in any app, or share a text, a link or a file, and choose *Read aloud with Calliope*.
@@ -143,14 +144,14 @@ What the phone can do on top:
 - **Record** something and get it as text.
 - **Small files.** What you save is M4A, about a tenth of a WAV.
 
-The internet is used for the voices, and for a web page that you ask for. What you write, open, photograph or record stays on the phone. Copy-protected e-books and PDFs that are only pictures cannot be opened.
+The internet is used for fetching the voices, for a web page that you ask for, and for the studio voices, if you connect them. Everything else that you write, open, photograph or record stays on the phone. Copy-protected e-books and PDFs that are only pictures cannot be opened.
 
 Your own voices, invented voices and dictation stay on the PC. They need more than a phone has.
 
 To make the app yourself, install a JDK (17 or newer) and the Android SDK, set `ANDROID_HOME`, and run:
 
 ```powershell
-npm run android    # makes dist/calliope.v1.8.apk
+npm run android    # makes dist/calliope.v1.9.apk
 ```
 
 The first time, this also makes a key in `android/calliope.jks`, with its password in `android/key.properties`. Keep both safe and private: a phone accepts a new version only with the same key.

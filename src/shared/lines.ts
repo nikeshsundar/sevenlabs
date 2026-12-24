@@ -5,6 +5,7 @@
  * again without touching the others. Voice models also speak best when given
  * a sentence or two, neither three words nor a whole page.
  */
+import type { Said } from './studio'
 import { stretchesOf, type Mood, type Reaction } from './tags'
 
 export interface Line {
@@ -15,6 +16,8 @@ export interface Line {
   mood?: Mood
   /** A laugh or a sigh in the place of words. The text is the tag then. */
   reaction?: Reaction
+  /** For a studio voice: the words with their directions. */
+  script?: Said[]
   /** The part of the pause that the text asked for with [pause]. */
   asked?: number
 }
@@ -81,7 +84,7 @@ export function sentences(paragraph: string): string[] {
 }
 
 /** Cuts a long sentence where a reader would breathe. */
-function breathe(sentence: string, most: number): string[] {
+export function breathe(sentence: string, most: number): string[] {
   const letters = [...sentence]
   if (letters.length <= most) return [sentence]
   // Not in the first third: a few stray words sound worse than a long line.
@@ -106,15 +109,16 @@ function breathe(sentence: string, most: number): string[] {
 /** Something a voice can say. A row of stars or a lone dash is not. */
 const speakable = (text: string): boolean => /[\p{L}\p{N}]/u.test(text)
 
-export function toLines(text: string, cut: Cut = DEFAULT): Line[] {
-  const lines: Line[] = []
-  const paragraphs = text
+export const paragraphsOf = (text: string): string[] =>
+  text
     .replace(/\r\n?/g, '\n')
     .split(/\n\s*\n|\n(?=\s*(?:[-*•]|\d+[.)])\s)/u)
     .map((one) => one.replace(/\s+/gu, ' ').trim())
     .filter(speakable)
 
-  for (const paragraph of paragraphs) {
+export function toLines(text: string, cut: Cut = DEFAULT): Line[] {
+  const lines: Line[] = []
+  for (const paragraph of paragraphsOf(text)) {
     const { before, stretches } = stretchesOf(paragraph)
     wait(lines, before)
     if (!stretches.some((one) => one.reaction || speakable(one.text))) continue

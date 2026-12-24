@@ -232,7 +232,7 @@ nav button[aria-current]::after {
 
 button,
 select,
-input[type='text'] {
+input:is([type='text'], [type='password']) {
   font: inherit;
   font-weight: 600;
   color: inherit;
@@ -287,7 +287,7 @@ button.danger {
   outline-color: var(--on-voice);
 }
 
-input[type='text'] {
+input:is([type='text'], [type='password']) {
   outline-offset: 0;
 }
 
@@ -558,6 +558,12 @@ main {
   margin-right: 5px;
 }
 
+.line .mood {
+  margin-left: 2px;
+  color: inherit;
+  opacity: 0.7;
+}
+
 .line.reaction {
   font-style: italic;
 }
@@ -775,7 +781,7 @@ blockquote {
   margin-top: 18px;
 }
 
-.keeper input[type='text'] {
+.keeper input:is([type='text'], [type='password']) {
   flex: 1;
   min-width: 200px;
   max-width: 420px;

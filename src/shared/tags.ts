@@ -114,7 +114,7 @@ export function both(a: Mood, b: Mood): Mood {
   }
 }
 
-const BRACKETS = /\[([^[\]\n]{2,60})\]/gu
+export const BRACKETS = /\[([^[\]\n]{2,60})\]/gu
 
 export interface Stretch {
   text: string
@@ -160,12 +160,15 @@ export function stretchesOf(paragraph: string): { before: number; stretches: Str
   return { before, stretches }
 }
 
-/** What to tell the person about directions that will not work. Numbers and [sic] are something else. */
-export function complaintAbout(text: string): string {
+/** Looks like something for the voice. Numbers and [sic] are something else. */
+export const isDirection = (inside: string): boolean => /^[a-z][a-z ,']+$/.test(inside) && !/^(?:sic|ibid|note|edit|citation needed)$/.test(inside)
+
+/** What to tell the person about directions that will not work. A studio voice understands any words. */
+export function complaintAbout(text: string, studio = false): string {
   for (const [, inside] of text.matchAll(BRACKETS)) {
     const tag = inside!.trim()
-    if (CANNOT.has(tag.toLowerCase())) return `These voices cannot do [${tag}]. There is a short silence instead.`
-    if (/^[a-z][a-z ,']+$/.test(tag) && !/^(?:sic|ibid|note|edit|citation needed)$/.test(tag) && !tagFor(tag)) {
+    if (CANNOT.has(tag.toLowerCase()) && !(studio && /^gasp/i.test(tag))) return `These voices cannot do [${tag}]. There is a short silence instead.`
+    if (!studio && isDirection(tag) && !tagFor(tag)) {
       return `I do not know [${tag}], so I read it aloud. The list is under Feelings.`
     }
   }

@@ -1,15 +1,18 @@
 import type { Ear } from './ear'
+import type { Said } from './studio'
 import type { Word } from './words'
 
 export interface Voice {
   id: string
   name: string
-  /** One of those that come with Calliope, or learned from a person. */
-  kind: 'house' | 'own'
+  /** One of those that come with Calliope, learned from a person, or one that speaks on Google's computers. */
+  kind: 'house' | 'own' | 'studio'
   /** Its place in the house model. */
   sid?: number
   /** What is said in the sample of an own voice. */
   said?: string
+  /** What a studio voice is like. */
+  about?: string
 }
 
 export interface SoundData {
@@ -29,6 +32,8 @@ export interface Wish {
   /** Names this request, to follow it and to stop it. */
   id: string
   text: string
+  /** For a studio voice: the same text with its directions. */
+  script?: Said[]
   lang: string
   voice: string
   speed: number

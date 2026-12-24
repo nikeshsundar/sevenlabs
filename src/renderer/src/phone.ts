@@ -4,12 +4,14 @@
  * for the models, which would make the app too big to download at once.
  */
 import './phone.css'
-import { STOPPED, type Bridge, type SoundData } from '../../shared/bridge'
+import { STOPPED, type Bridge, type SoundData, type Wish } from '../../shared/bridge'
 import { EAR_RATE } from '../../shared/ear'
 import { finish, HOUSE, speedOf } from '../../shared/house'
 import { listenToAll } from '../../shared/listen'
 import { merge, settingsFrom } from '../../shared/settings'
+import { answerOf, MODELS, questionFor, simpler, STUDIO, toTakes } from '../../shared/studio'
 import { trim } from '../../shared/trim'
+import { fromWav, toWav } from '../../shared/wav'
 import type { Heard } from '../../shared/words'
 import { player, Recorder } from './audio'
 import { $, button, clock, make, why } from './dom'
@@ -31,6 +33,8 @@ interface Phone {
   /** Keeps the screen on. */
   awake(on: boolean): void
   photo(): void
+  /** Opens the page where Google gives out keys. */
+  keys(): void
   /** What other apps have sent, as a JSON list of Sent. Every one is given once. */
   sent(): string
   has(models: string): boolean
@@ -115,6 +119,74 @@ settings = { ...settings, ear: 'europe' }
 
 const stopped = new Set<string>()
 let step: Parameters<Bridge['onStep']>[0] = () => {}
+// ---- The studio voices ------------------------------------------------------------
+
+/** What was made once is kept, because only so much is free. A minute takes 3 MB. */
+const SHELF = 'studio'
+const MOST_KEPT = 40
+/** Models that give nothing more today, and when that was found out. */
+const spent = new Map<string, number>()
+
+async function shelfPlace(question: string): Promise<string> {
+  const print = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(question)))
+  return `/studio/${[...print].map((one) => one.toString(16).padStart(2, '0')).join('')}`
+}
+
+async function sayInStudio({ id, text: words, script, lang, voice, speed, seed }: Wish): Promise<SoundData> {
+  const question = questionFor(script ?? toTakes(words)[0]?.script ?? [{ text: words }], voice, lang, speed, seed)
+  // A phone that is full, or keeps nothing, can still speak.
+  const place = await shelfPlace(question)
+  const shelf = await caches.open(SHELF).catch(() => null)
+  const kept = await shelf?.match(place).catch(() => undefined)
+  if (kept) return fromWav(new Uint8Array(await kept.arrayBuffer()))
+  const check = (): void => {
+    if (stopped.has(id)) throw new Error(STOPPED)
+  }
+  let waits = 0
+  let now = question
+  for (const model of MODELS) {
+    if (Date.now() - (spent.get(model) ?? 0) < 3600_000) continue
+    for (;;) {
+      check()
+      const { status, reply } = await ask<{ status: number; reply: string }>('studio', { id, model, question: now }).catch((error: unknown) => {
+        // Hanging up looks like a broken line.
+        check()
+        throw error
+      })
+      check()
+      const text = await (await fetch(reply)).text()
+      if (status === 400 && now === question && !/API_KEY/.test(text)) {
+        now = simpler(question)
+        continue
+      }
+      const answer = answerOf(status, text)
+      if ('sound' in answer) {
+        const sound = { ...answer.sound, samples: trim(answer.sound.samples, answer.sound.rate) }
+        if (shelf) void keep(shelf, place, sound).catch(() => {})
+        return sound
+      }
+      if ('spent' in answer) {
+        spent.set(model, Date.now())
+        break
+      }
+      if (++waits > 5) throw new Error('Google is too busy right now. Try again in a few minutes, or choose a voice on the phone.')
+      for (let left = Math.ceil(answer.wait); left > 0; left--) {
+        state.dispatchEvent(new CustomEvent('delay', { detail: `Google lets me go on in ${left} seconds.` }))
+        await new Promise((done) => setTimeout(done, 1000))
+        check()
+      }
+      state.dispatchEvent(new CustomEvent('delay', { detail: '' }))
+    }
+  }
+  throw new Error('That was all that your Google key gives you for now, usually until tomorrow. The voices on the phone have no limit.')
+}
+
+async function keep(shelf: Cache, place: string, sound: SoundData): Promise<void> {
+  await shelf.put(place, new Response(new Uint8Array(toWav(sound.samples, sound.rate))))
+  const all = await shelf.keys()
+  for (const old of all.slice(0, Math.max(0, all.length - MOST_KEPT))) await shelf.delete(old)
+}
+
 const notHere = (): Promise<never> => Promise.reject(new Error('This works only on a computer.'))
 
 const bridge: Bridge = {
@@ -124,8 +196,10 @@ const bridge: Bridge = {
     localStorage.setItem(KEPT, JSON.stringify(settings))
     return { hotkeyWorks: true }
   },
-  voices: async () => HOUSE,
-  async say({ id, text, lang, voice, speed, seed }) {
+  voices: async () => (phone.has('studio') ? [...STUDIO, ...HOUSE] : HOUSE),
+  async say(wish) {
+    const { id, text, lang, voice, speed, seed } = wish
+    if (STUDIO.some((one) => one.id === voice)) return sayInStudio(wish)
     const sid = HOUSE.find((one) => one.id === voice)?.sid
     if (sid === undefined) throw new Error('This voice is gone')
     const { sound, rate } = await ask<{ sound: string; rate: number }>('say', { id, text, lang, sid, speed: speedOf(sid, speed, text), seed })
@@ -133,7 +207,7 @@ const bridge: Bridge = {
     if (!answer.ok) throw new Error('The sound got lost. Please try again.')
     return finish(sid, { samples: trim(new Float32Array(await answer.arrayBuffer()), rate), rate })
   },
-  warm: () => void (phone.has('voices') && ask('warm').catch(() => {})),
+  warm: () => void (phone.has('voices') && state.voice?.kind !== 'studio' && ask('warm').catch(() => {})),
   stop(id) {
     stopped.add(id)
     phone.stop(id)
@@ -251,6 +325,73 @@ if (!phone.has('ears')) {
     }
   )
 }
+
+// ---- Connecting the studio ----------------------------------------------------------------
+
+const studio = make('div', '', 'studio')
+const shelfOfVoices = make('ul', '', 'voices')
+shelfOfVoices.id = 'studio'
+$('own').before(studio, make('h2', 'On your phone'), make('p', 'Free without end, and without the internet.', 'lead'))
+
+function showStudio(): void {
+  const news = make('p', '', 'status')
+  news.ariaLive = 'polite'
+  studio.replaceChildren(make('h2', 'Studio voices'))
+  if (phone.has('studio')) {
+    const off = button('Disconnect', async () => {
+      await ask('forget')
+      await caches.delete(SHELF).catch(() => {})
+      showStudio()
+      await state.voicesChanged()
+    })
+    studio.append(
+      make('p', 'They laugh, whisper and follow any direction, like [as if telling a secret]. They need the internet, and Google gets the text that they read.', 'lead'),
+      shelfOfVoices,
+      off
+    )
+    return
+  }
+  const field = make('input')
+  field.type = 'password'
+  field.placeholder = 'Paste your key here'
+  field.ariaLabel = 'Key from Google'
+  field.autocomplete = 'off'
+  const steps = make('ol', '', 'lead')
+  steps.append(make('li', 'Get a key from Google. It is free, and needs a Google account.'), make('li', 'Copy it, come back here and paste it.'))
+  const connect = button('Connect', async () => {
+    const key = field.value.trim()
+    if (!key) return void (news.textContent = 'Paste the key first.')
+    connect.disabled = true
+    news.textContent = 'Asking Google…'
+    try {
+      const { status, reply } = await ask<{ status: number; reply: string }>('connect', { key, model: MODELS[0] })
+      const text = await (await fetch(reply)).text()
+      // Any other trouble is told in the words for it. Being asked too often still means that the key is good.
+      if (!phone.has('studio')) {
+        answerOf(status, text)
+        throw new Error('Google does not answer as it should. Please try again later.')
+      }
+      spent.clear()
+      showStudio()
+      await state.voicesChanged(STUDIO[0]!.id)
+    } catch (error) {
+      news.textContent = why(error).replace(/ Go to Voices.*/, ' Did you copy all of it?')
+      connect.disabled = false
+    }
+  })
+  connect.className = 'main'
+  const row = make('div', '', 'row')
+  row.append(field, connect)
+  studio.append(
+    make('p', 'Voices as good as the big services have. They laugh, whisper and shout. They speak on Google’s computers, so they need the internet and a key of your own.', 'lead'),
+    steps,
+    button('Get a key', () => phone.keys()),
+    row,
+    news,
+    make('p', 'Google gets the text that they read, and with a free key it may use it to improve its products. Read nothing private with them. How much is free, Google decides. The key stays on this phone.', 'small')
+  )
+}
+showStudio()
 
 // ---- Recording --------------------------------------------------------------------------
 

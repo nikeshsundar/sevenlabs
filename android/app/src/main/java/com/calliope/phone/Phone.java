@@ -35,6 +35,8 @@ public class Phone {
     private final Engine engine;
     private final Models models;
     private final Inbox inbox;
+    private final Studio studio;
+    private final ExecutorService recording = Executors.newSingleThreadExecutor();
     /** For what waits for the internet or the disk, so that a voice does not have to. */
     private final ExecutorService files = Executors.newSingleThreadExecutor();
     /** Finished sounds, until the page has fetched them. */
@@ -51,6 +53,7 @@ public class Phone {
         engine = Engine.of(activity);
         models = new Models(activity);
         inbox = new Inbox(activity);
+        studio = new Studio(activity);
         Reading.page = new Reading.Page() {
             @Override
             public void hush() {
@@ -68,6 +71,7 @@ public class Phone {
         closed = true;
         Reading.page = null;
         files.shutdownNow();
+        recording.shutdownNow();
     }
 
     private interface Work {
@@ -99,6 +103,13 @@ public class Phone {
                 refuse(call, error);
             }
         });
+    }
+
+    /** The page fetches the answer like a sound: it is too long for a script. */
+    private String offer(Studio.Answer answer) throws JSONException {
+        String path = "/sound/" + last.incrementAndGet();
+        sounds.put(path, answer.reply);
+        return new JSONObject().put("status", answer.status).put("reply", path).toString();
     }
 
     private File collected(String purpose) {
@@ -151,6 +162,16 @@ public class Phone {
                         return new JSONObject().put("path", inbox.offer(into)).put("url", page.url).put("type", page.type).toString();
                     });
                     break;
+                case "studio":
+                    work(call, recording, () -> offer(studio.ask(about.getString("id"), about.getString("model"), about.getString("question"))));
+                    break;
+                case "connect":
+                    work(call, recording, () -> offer(studio.connect(about.getString("key"), about.getString("model"))));
+                    break;
+                case "forget":
+                    studio.forget();
+                    answer(call, "null");
+                    break;
                 case "save":
                     activity.runOnUiThread(() -> askWhere(call, about.optString("name", "Calliope")));
                     break;
@@ -165,6 +186,7 @@ public class Phone {
     @JavascriptInterface
     public void stop(String id) {
         engine.stop(id);
+        studio.stop(id);
     }
 
     @JavascriptInterface
@@ -210,13 +232,24 @@ public class Phone {
     }
 
     @JavascriptInterface
+    public void keys() {
+        activity.runOnUiThread(() -> {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")));
+            } catch (ActivityNotFoundException error) {
+                Toast.makeText(activity, "Open aistudio.google.com/apikey in your browser.", Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    @JavascriptInterface
     public String sent() {
         return inbox.all();
     }
 
     @JavascriptInterface
     public boolean has(String which) {
-        return models.has(which);
+        return "studio".equals(which) ? studio.ready() : models.has(which);
     }
 
     @JavascriptInterface

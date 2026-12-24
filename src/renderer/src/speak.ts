@@ -1,8 +1,9 @@
 import { wasStopped, type Quality, type Settings, type Spoken, type Voice } from '../../shared/bridge'
 import { lookOf } from '../../shared/look'
-import { HOUSE_LANGUAGES, languageFor, languagesOf, nameOf } from '../../shared/languages'
+import { languageFor, languagesOf, nameOf, spokenBy } from '../../shared/languages'
 import { act } from '../../shared/act'
 import { placesOf, toLines, type Line } from '../../shared/lines'
+import { toTakes } from '../../shared/studio'
 import { complaintAbout, MENU, withoutTags } from '../../shared/tags'
 import { toWav } from '../../shared/wav'
 import { player, toSamples, toTake, type Take } from './audio'
@@ -88,34 +89,41 @@ let resumeAt = 0
 let busy: { key: string; id: string; part: number } | null = null
 
 /** Seconds of work for a second of speech, on this kind of PC. */
-const WORK = { house: 0.4, best: 4.2, quick: 2.6 }
-const pacing = (): number => WORK[state.voice?.kind === 'own' ? state.settings.quality : 'house']
+const WORK = { house: 0.4, studio: 0.4, best: 4.2, quick: 2.6 }
+const pacing = (): number => WORK[state.voice?.kind === 'own' ? state.settings.quality : (state.voice?.kind ?? 'house')]
 /** Longer than this nobody wants to wait for a reading without gaps. */
 const PATIENCE_MS = 8000
 /** Until when the start may wait for more lines. Zero: start with the next one. */
 let patience = 0
+/** A studio voice has a free amount a day. A whole book must not be made when somebody hears one page. */
+const AHEAD = 6
+/** Why it takes longer than it should. */
+let delay = ''
 
 // ---- Making -------------------------------------------------------------------
 
 function toParts(): Part[] {
   const { voice, speed, quality } = state.settings
   const own = state.voice?.kind === 'own'
-  // The studio voice says a line again when a word is wrong. Short lines cost less.
-  const all = toLines(text.value, own ? { least: 50, most: 160 } : undefined).map((line) => {
+  const studio = state.voice?.kind === 'studio'
+  // My own voices say a line again when a word is wrong. Short lines cost less.
+  const all = (studio ? toTakes(text.value) : toLines(text.value, own ? { least: 50, most: 160 } : undefined)).map((line) => {
     // "[laughs]" is not a word in any language.
-    const lang = line.reaction ? state.settings.lang : languageFor(line.text, state.settings.lang)
+    const lang = line.reaction ? state.settings.lang : languageFor(studio ? withoutTags(line.text) : line.text, state.settings.lang)
     const base = JSON.stringify([line.text, lang, voice, speed, own && quality, line.mood, line.reaction])
     const seed = seeds.get(base) ?? 1
     return { line, lang, base, seed, key: `${seed} ${base}`, span: spanOf(line) }
   })
   if (!loaded || own) return all
   // A few words of Greek must not keep a whole book from being read.
-  const able = all.filter((part) => HOUSE_LANGUAGES.includes(part.lang))
+  const able = all.filter((part) => spokenBy(state.voice?.kind).includes(part.lang))
   return able.length > all.length / 2 ? able : all
 }
 
 function spanOf(line: Line): HTMLElement {
-  const span = make('span', line.reaction ? line.text.slice(1, -1) : line.text, 'line')
+  const span = make('span', line.reaction ? line.text.slice(1, -1) : line.script ? '' : line.text, 'line')
+  // Directions stay where they are, but smaller than the words.
+  if (line.script) span.append(...line.text.split(/(\[[^[\]\n]{2,60}\])/).map((one, i) => (i % 2 ? make('i', one.slice(1, -1), 'mood') : one)))
   if (line.reaction) span.classList.add('reaction')
   if (line.mood) span.title = line.mood.name
   return span
@@ -126,14 +134,15 @@ async function sayLine(id: string, { line, lang, seed }: Part): Promise<Spoken> 
   const { voice, speed, quality } = state.settings
   if (line.reaction) return reactionOf(state.voice, line.reaction, seed)
   const { mood } = line
-  const made = await window.calliope.say({ id, text: line.text, lang, voice, speed: speed * (mood?.speed ?? 1), quality, seed })
+  const made = await window.calliope.say({ id, text: line.text, script: line.script, lang, voice, speed: speed * (mood?.speed ?? 1), quality, seed })
   return mood ? { ...made, samples: act(made.samples, made.rate, mood) } : made
 }
 
 /** The next line worth making: from where the listener is, then the ones before. */
 function next(): Part | undefined {
   const open = (part: Part): boolean => !takes.has(part.key) && !failures.has(part.key)
-  return parts.slice(now).find(open) ?? parts.slice(0, now).find(open)
+  const last = state.voice?.kind === 'studio' ? now + AHEAD : parts.length
+  return parts.slice(now, last).find(open) ?? parts.slice(0, now).find(open)
 }
 
 /** Makes one line after another until all are there. */
@@ -154,6 +163,7 @@ async function work(): Promise<void> {
     if (!wasStopped(error)) failures.set(part.key, why(error))
   }
   busy = null
+  delay = ''
   goOn()
   void work()
 }
@@ -280,7 +290,7 @@ function begin(cursor = text.selectionStart): void {
     return paint()
   }
   failures.clear()
-  strange = loaded ? '' : complaintAbout(text.value)
+  strange = loaded ? '' : complaintAbout(text.value, state.voice?.kind === 'studio')
   listening = true
   // Start with the line the cursor is in, unless it is at the very end.
   now = cursor < text.value.trimEnd().length ? lineAt(cursor) : 0
@@ -376,10 +386,12 @@ function changed(): void {
 }
 
 function cannot(): string {
-  if (state.voice?.kind !== 'house') return ''
-  const lang = toParts().find((part) => !HOUSE_LANGUAGES.includes(part.lang))?.lang
+  const { voice } = state
+  if (!voice) return ''
+  const able = spokenBy(voice.kind)
+  const lang = voice.kind === 'own' ? undefined : toParts().find((part) => !able.includes(part.lang))?.lang
   if (!lang) return ''
-  return `${state.voice.name} does not speak ${nameOf(lang)}.${PHONE ? '' : ' A voice you make yourself does.'}`
+  return `${voice.name} does not speak ${nameOf(lang)}.${PHONE ? '' : ' A voice you make yourself does.'}`
 }
 
 // ---- Showing ------------------------------------------------------------------
@@ -459,7 +471,8 @@ function paint(): void {
   if (!listening) status.textContent = problem
   else if (failure) status.textContent = failure
   else if (doubt) status.textContent = `This line came out wrong. I heard: ${doubt}`
-  else if (phase === 'waiting' && ready === 0 && !busy?.part) status.textContent = 'Getting the voice ready…'
+  else if (phase === 'waiting' && delay) status.textContent = delay
+  else if (phase === 'waiting' && ready === 0 && !busy?.part) status.textContent = state.voice?.kind === 'studio' ? 'The studio is recording…' : 'Getting the voice ready…'
   else if (phase === 'waiting' && patience) status.textContent = `Starts in a moment · ${ready} of ${parts.length} lines ready`
   else if (strange) status.textContent = strange
   else if (ready < parts.length) status.textContent = `${clock(before)} · ${ready} of ${parts.length} lines ready`
@@ -494,13 +507,14 @@ function fillVoices(): void {
     return element
   }
   const own = group('Your voices', 'own')
-  voiceSelect.replaceChildren(...(own.childElementCount ? [own] : []), group('House voices', 'house'))
+  const studio = group('Studio voices', 'studio')
+  voiceSelect.replaceChildren(...[studio, own].filter((one) => one.childElementCount), group('House voices', 'house'))
   voiceSelect.value = state.settings.voice
   fillLanguages()
 }
 
 function fillLanguages(): void {
-  const { first, rest } = languagesOf(state.voice?.kind === 'house')
+  const { first, rest } = languagesOf(state.voice?.kind)
   qualitySelect.hidden = state.voice?.kind !== 'own'
   const option = (code: string): HTMLOptionElement => new Option(nameOf(code), code)
   const { lang } = state.settings
@@ -620,6 +634,10 @@ export function startSpeak(): void {
   fillVoices()
   // On a phone, also when the next line is still in the making.
   state.addEventListener('hush', () => phase !== 'still' && pause())
+  state.addEventListener('delay', (event) => {
+    delay = (event as CustomEvent<string>).detail
+    paint()
+  })
   state.addEventListener('press', (event) => press((event as CustomEvent<string>).detail))
   state.addEventListener('voices', () => {
     fillVoices()

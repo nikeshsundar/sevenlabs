@@ -133,6 +133,32 @@
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
 }
 
+.phone .studio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 26px 0 34px;
+}
+
+.phone .studio :is(h2, .lead, .voices, .small) {
+  margin: 0;
+}
+
+.phone .studio :is(.voices, .row) {
+  width: 100%;
+}
+
+.phone .studio ol {
+  padding-left: 22px;
+}
+
+.phone .studio input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+
 /* The chapter stands above everything else. */
 .phone .book {
   display: flex;

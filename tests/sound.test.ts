@@ -105,10 +105,10 @@ describe('languages', () => {
   })
 
   it('have names, the common ones first', () => {
-    const { first, rest } = languagesOf(false)
+    const { first, rest } = languagesOf('own')
     expect(nameOf('ta')).toBe('Tamil')
     expect(first.slice(0, 3)).toEqual(['en', 'hi', 'ta'])
     expect(first.length + rest.length).toBeGreaterThan(600)
-    expect(languagesOf(true).first).not.toContain('ta')
+    expect(languagesOf('house').first).not.toContain('ta')
   })
 })

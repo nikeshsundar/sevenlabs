@@ -1,4 +1,6 @@
+import type { Voice } from './bridge'
 import names from './languages.json'
+import { STUDIO_LANGUAGES } from './studio'
 
 /** What the house voices were taught. */
 export const HOUSE_LANGUAGES = 'en ar bg cs da de el es et fi fr hi hr hu id it ja ko lt lv nl pl pt ro ru sk sl sv tr uk vi'.split(' ')
@@ -14,9 +16,12 @@ export function nameOf(code: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
+/** What a voice can speak. One of your own speaks all of them. */
+export const spokenBy = (kind?: Voice['kind']): string[] => (kind === 'house' ? HOUSE_LANGUAGES : kind === 'studio' ? STUDIO_LANGUAGES : Object.keys(known))
+
 /** All languages a voice can speak: the common ones first, then by name. */
-export function languagesOf(house: boolean): { first: string[]; rest: string[] } {
-  const all = house ? HOUSE_LANGUAGES : Object.keys(known)
+export function languagesOf(kind?: Voice['kind']): { first: string[]; rest: string[] } {
+  const all = spokenBy(kind)
   const first = FIRST.filter((code) => all.includes(code))
   const rest = all.filter((code) => !first.includes(code)).sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
   return { first, rest }
