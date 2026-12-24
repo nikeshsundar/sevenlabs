@@ -19,17 +19,23 @@ let title = ''
 let job: string | null = null
 let playing = false
 let resumeAt = 0
+let frame = 0
 
-async function transcribe(file: File | undefined): Promise<void> {
+/** Opens a file, or takes what was just recorded. */
+export async function transcribe(file: File | (SoundData & { name: string }) | undefined): Promise<void> {
   input.value = ''
   if (!file || job) return
+  player.stop()
+  $('heard').hidden = true
+  $('drop').hidden = false
+  resumeAt = 0
   const id = crypto.randomUUID()
   job = id
   choose.hidden = true
   title = file.name.replace(/\.\w+$/, '')
   status.textContent = `Opening ${file.name}…`
   try {
-    sound = await decode(file, EAR_RATE)
+    sound = file instanceof File ? await decode(file, EAR_RATE) : file
     const long = clock(sound.samples.length / EAR_RATE)
     status.textContent = `Listening to ${file.name} (${long})…`
     progress.value = 0
@@ -84,7 +90,9 @@ function playFrom(from: number): void {
   })
   playing = true
   play.textContent = 'Pause'
-  requestAnimationFrame(follow)
+  // Another place may have been playing until now, and is still being followed.
+  cancelAnimationFrame(frame)
+  frame = requestAnimationFrame(follow)
 }
 
 function follow(): void {
@@ -93,7 +101,7 @@ function follow(): void {
   let now = captions.findLastIndex((caption) => caption.from <= resumeAt + 0.05)
   if (now >= 0 && resumeAt > captions[now]!.to + 0.5) now = -1
   for (const [i, row] of [...list.children].entries()) row.classList.toggle('now', i === now)
-  requestAnimationFrame(follow)
+  frame = requestAnimationFrame(follow)
 }
 
 /** Sentences that belong together in one paragraph, a new one after a longer silence. */

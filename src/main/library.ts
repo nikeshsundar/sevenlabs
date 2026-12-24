@@ -2,12 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SoundData, Voice } from '../shared/bridge'
+import { HOUSE } from '../shared/house'
 import { fromWav, toWav } from '../shared/wav'
-
-/** The voices of the house model, women first, in the order the model has them. */
-export const HOUSE: Voice[] = ['Thalia', 'Clio', 'Erato', 'Urania', 'Melpo', 'Orpheus', 'Linus', 'Arion', 'Musaeus', 'Homer'].map(
-  (name, sid) => ({ id: `house-${sid}`, name, kind: 'house', sid })
-)
 
 interface Card {
   name: string
@@ -28,7 +24,8 @@ export class Library {
       .filter((entry) => entry.isDirectory())
       .flatMap((entry): Voice[] => {
         try {
-          const card = JSON.parse(readFileSync(join(this.folder, entry.name, 'voice.json'), 'utf8')) as Card
+          const card = JSON.parse(readFileSync(join(this.folder, entry.name, 'voice.json'), 'utf8')) as Partial<Card>
+          if (typeof card.name !== 'string' || typeof card.said !== 'string') return []
           return [{ id: entry.name, name: card.name, kind: 'own', said: card.said }]
         } catch {
           // Half deleted, or not ours.

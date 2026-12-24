@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sentences, toLines } from '../src/shared/lines'
+import { placesOf, sentences, toLines } from '../src/shared/lines'
 
 const each = { least: 1, most: 260 }
 
@@ -65,5 +65,25 @@ describe('cutting a text into lines', () => {
     const text = `${'a'.repeat(30)} costs 1,000,000 rupees today`
     expect(toLines(text, { least: 1, most: 42 }).map((line) => line.text).join(' ')).toBe(text)
     expect(toLines(text, { least: 1, most: 42 }).some((line) => /1,$/.test(line.text))).toBe(false)
+  })
+
+  it('does not cut inside a time or a span of years', () => {
+    const cut = (text: string): string[] => toLines(text, { least: 1, most: 42 }).map((line) => line.text)
+    expect(cut('the slow night express to the coast at 6:45 was late').some((line) => /6:$/.test(line))).toBe(false)
+    expect(cut('the people who lived there from 1939–1945 all left').some((line) => /1939–$/.test(line))).toBe(false)
+  })
+})
+
+describe('finding the lines again in the text', () => {
+  const starts = (text: string): string[] => placesOf(text, toLines(text, each)).map((at) => text.slice(at, at + 4))
+
+  it('knows where each one starts, whatever the spaces', () => {
+    expect(starts('  One is\nhere.  Two is here.\n\n* * *\n\n- Three is here.')).toEqual(['One ', 'Two ', '- Th'])
+    expect(starts('你好吗。今天天气很好！我们走。')).toEqual(['你好吗。', '今天天气', '我们走。'])
+  })
+
+  it('tells the same sentence apart when it is there twice', () => {
+    const text = 'Again. Again. Again.'
+    expect(placesOf(text, toLines(text, each))).toEqual([0, 7, 14])
   })
 })

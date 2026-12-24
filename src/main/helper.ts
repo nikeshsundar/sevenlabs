@@ -37,6 +37,8 @@ export class Helper {
       if (signal?.aborted) stop()
     }).finally(() => {
       this.waiting.delete(id)
+      // After a crash several end at once, and only the last timer can be stopped.
+      clearTimeout(this.idle)
       // The models take a gigabyte or two. Nobody needs them all day.
       if (!this.waiting.size) this.idle = setTimeout(() => this.close(), IDLE_MS)
       signal?.removeEventListener('abort', stop)
@@ -47,6 +49,12 @@ export class Helper {
     clearTimeout(this.idle)
     this.child?.kill()
     this.child = null
+    this.failAll()
+  }
+
+  private failAll(): void {
+    for (const one of this.waiting.values()) one.failed(new Error('The voices stopped working. Please try again.'))
+    this.waiting.clear()
   }
 
   private start(): UtilityProcess {
@@ -65,8 +73,7 @@ export class Helper {
       if (this.child !== child) return
       this.child = null
       if (code) console.error('The voices stopped', code, log)
-      for (const one of this.waiting.values()) one.failed(new Error('The voices stopped working. Please try again.'))
-      this.waiting.clear()
+      this.failAll()
     })
     this.child = child
     return child

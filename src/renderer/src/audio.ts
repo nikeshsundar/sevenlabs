@@ -1,5 +1,6 @@
 import type { SoundData } from '../../shared/bridge'
 import { PEAKS } from '../../shared/level'
+import { PHONE } from './dom'
 
 /** A finished sound. Kept as 16 bits, half the memory, since a long text has hundreds. */
 export interface Take {
@@ -32,6 +33,8 @@ export function toSamples({ pcm }: Take): Float32Array {
 /** Plays one sound at a time. Starting another stops the first, wherever it was started. */
 class Player {
   private context: AudioContext | null = null
+  /** Told when a sound starts and when it is over. */
+  changed: ((playing: boolean) => void) | undefined
   private now: { source: AudioBufferSourceNode; started: number; from: number; stopped?: () => void } | null = null
 
   play(sound: SoundData, options: { from?: number; delay?: number; ended?: () => void; stopped?: () => void } = {}): void {
@@ -49,10 +52,12 @@ class Player {
     source.onended = () => {
       if (this.now !== now) return
       this.now = null
+      this.changed?.(false)
       ended?.()
     }
     source.start(started, from)
     this.now = now
+    this.changed?.(true)
   }
 
   /** Seconds into the sound that is playing. */
@@ -66,6 +71,7 @@ class Player {
     this.now = null
     if (!now) return
     now.source.stop()
+    this.changed?.(false)
     now.stopped?.()
   }
 }
@@ -128,7 +134,10 @@ export class Recorder {
     } catch (error) {
       const name = error instanceof DOMException ? error.name : ''
       if (name === 'NotFoundError') throw new Error('I cannot find a microphone.', { cause: error })
-      if (name === 'NotAllowedError') throw new Error('Windows does not let me use the microphone. See Settings, Privacy, Microphone.', { cause: error })
+      if (name === 'NotAllowedError') {
+        const help = PHONE ? 'Android does not let me use the microphone. See Settings, Apps, Calliope, Permissions.' : 'Windows does not let me use the microphone. See Settings, Privacy, Microphone.'
+        throw new Error(help, { cause: error })
+      }
       throw new Error('The microphone does not work. Is another program using it?', { cause: error })
     }
     try {

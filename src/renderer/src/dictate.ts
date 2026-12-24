@@ -7,8 +7,10 @@ const change = $<HTMLButtonElement>('hotkey')
 const status = $('dictate-status')
 
 let asking = false
+/** Whether the keys are ours. Kept, so that the warning stays until it is no longer true. */
+let works = true
 
-function show(works = true): void {
+function show(): void {
   const keys = pretty(state.settings.hotkey).split('+').map((key) => key.trim())
   $('hotkey-shown').replaceChildren(...keys.map((key) => make('kbd', key, key.length > 4 ? 'wide' : '')))
   on.checked = state.settings.dictation
@@ -19,8 +21,8 @@ function show(works = true): void {
 
 export function startDictate(): void {
   on.onchange = async () => {
-    const { hotkeyWorks } = await state.change({ dictation: on.checked })
-    show(hotkeyWorks)
+    ;({ hotkeyWorks: works } = await state.change({ dictation: on.checked }))
+    show()
   }
   change.onclick = () => {
     asking = !asking
@@ -45,9 +47,12 @@ export function startDictate(): void {
       return
     }
     asking = false
-    const { hotkeyWorks } = await state.change({ hotkey })
-    show(hotkeyWorks)
+    ;({ hotkeyWorks: works } = await state.change({ hotkey }))
+    show()
   }
   // Tells right away when the keys are taken.
-  void state.change({}).then(({ hotkeyWorks }) => show(hotkeyWorks))
+  void state.change({}).then(({ hotkeyWorks }) => {
+    works = hotkeyWorks
+    show()
+  })
 }

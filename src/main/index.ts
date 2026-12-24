@@ -174,6 +174,7 @@ async function invent(style: string, signal: AbortSignal, step: (part: number) =
     const sound = await studio.speak({ text: FIRST_WORDS, lang: 'en', pace: paceFor('en', 1), steps: STEPS.best, seed: randomInt(1e9), style }, step, signal)
     // Listened to like any recording. A voice that mumbles here would always mumble.
     const made = await draft(sound, false, 'europe')
+    if (signal.aborted) throw new Error(STOPPED)
     if (made.sample && isFine(mistakes(FIRST_WORDS, made.sample.said, 'en'), 'en')) return made
   }
   throw new Error('That one did not work out. Please try again.')
@@ -206,12 +207,14 @@ let holding: NodeJS.Timeout | undefined
 function pressed(): void {
   // Windows repeats a key that is held down.
   if (holding) return
-  if (dictation === 'listening') return setDictation('writing')
-  if (dictation === 'writing') return
-  front = frontWindow()
-  setDictation('listening')
-  // Loads while the person speaks.
-  helper.ask('hear', { samples: new Float32Array(0), ear: settings.ear }).catch(() => {})
+  if (dictation === 'listening') setDictation('writing')
+  else if (dictation === 'off') {
+    front = frontWindow()
+    setDictation('listening')
+    // Loads while the person speaks.
+    helper.ask('hear', { samples: new Float32Array(0), ear: settings.ear }).catch(() => {})
+  }
+  // Also after the tap that ends it: held for long, it would start again.
   const key = keyOf(settings.hotkey)
   if (key === undefined) return
   const since = performance.now()
@@ -260,6 +263,11 @@ function listenForHotkey(): void {
   } catch {
     // Not a key combination that Windows knows.
   }
+}
+
+/** Without keys nothing could end it, and the microphone would stay on. */
+function endWithoutKeys(): void {
+  if (!hotkeyWorks && dictation === 'listening') setDictation('writing')
 }
 
 // ---- Windows ------------------------------------------------------------------
@@ -344,7 +352,10 @@ ipcMain.handle('settings', () => settings)
 ipcMain.handle('change', (_event, change: Record<string, unknown>) => {
   const before = settings
   settings = merge(settings, change)
-  if (before.hotkey !== settings.hotkey || before.dictation !== settings.dictation) listenForHotkey()
+  if (before.hotkey !== settings.hotkey || before.dictation !== settings.dictation) {
+    listenForHotkey()
+    endWithoutKeys()
+  }
   saveSettings()
   return { hotkeyWorks }
 })

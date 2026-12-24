@@ -49,4 +49,10 @@ describe('listening to its own lines', () => {
   it('has no opinion about a line without letters', () => {
     expect(mistakes('…', 'uh', 'en')).toBe(0)
   })
+
+  it('notices silence, also where only a number should be', () => {
+    expect(right('1984.', '')).toBe(false)
+    expect(right('Yes.', '')).toBe(false)
+    expect(right('1984.', 'nineteen eighty-four')).toBe(true)
+  })
 })

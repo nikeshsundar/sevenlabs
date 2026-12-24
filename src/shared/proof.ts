@@ -82,6 +82,8 @@ const READ_OUT = /[\p{N}\p{S}&@#%*/\\]/u
 /** 0 when every word is right, 0.1 when a tenth of the letters is wrong. */
 export function mistakes(wanted: string, heard: string, lang: string): number {
   let [should, does] = [wordsOf(wanted), wordsOf(heard)]
+  // Also for "1984", of which nothing would be left to compare below.
+  if (should.length && !does.length) return 1
   // With "645" on one side and words on the other, only the rest can be compared.
   if ([...should, ...does].some((word) => /\p{N}/u.test(word))) {
     ;[should, does] = [should, does].map((words) => words.filter((word) => !NUMBER.test(word) && word !== 'and')) as [string[], string[]]

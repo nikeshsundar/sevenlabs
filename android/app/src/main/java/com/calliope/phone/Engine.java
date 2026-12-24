@@ -1,0 +1,194 @@
+package com.calliope.phone;
+
+import android.content.Context;
+import com.k2fsa.sherpa.onnx.FeatureConfig;
+import com.k2fsa.sherpa.onnx.GeneratedAudio;
+import com.k2fsa.sherpa.onnx.GenerationConfig;
+import com.k2fsa.sherpa.onnx.OfflineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineRecognizer;
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
+import com.k2fsa.sherpa.onnx.OfflineRecognizerResult;
+import com.k2fsa.sherpa.onnx.OfflineStream;
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineTts;
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig;
+import java.io.File;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.ShortBuffer;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import kotlin.jvm.functions.Function1;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * The house voices and the listening model, like src/engine/house.ts on a PC.
+ *
+ * There is one for the whole app, so that a window that is made anew does not
+ * load everything again. All of it runs on `worker`, one thing at a time.
+ */
+final class Engine {
+    static final class Sound {
+        final float[] samples;
+        final int rate;
+
+        Sound(float[] samples, int rate) {
+            this.samples = samples;
+            this.rate = rate;
+        }
+    }
+
+    /** The word that src/shared/bridge.ts looks for. */
+    private static final String STOPPED = "stopped";
+    private static final int THREADS = 4;
+    private static Engine only;
+
+    static synchronized Engine of(Context context) {
+        if (only == null) only = new Engine(new Models(context.getApplicationContext()));
+        return only;
+    }
+
+    final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Models models;
+    private final Set<String> stopped = ConcurrentHashMap.newKeySet();
+    private OfflineTts speaker;
+    private OfflineRecognizer ear;
+
+    private Engine(Models models) {
+        this.models = models;
+    }
+
+    void stop(String id) {
+        stopped.add(id);
+    }
+
+    /** Gives the memory back when nobody looks. The next question loads it again. */
+    void rest() {
+        worker.execute(() -> {
+            forgetSpeaker();
+            forgetEar();
+        });
+    }
+
+    private void forgetSpeaker() {
+        if (speaker != null) speaker.release();
+        speaker = null;
+    }
+
+    private void forgetEar() {
+        if (ear != null) ear.release();
+        ear = null;
+    }
+
+    private static String at(File folder, String name) {
+        return new File(folder, name).getPath();
+    }
+
+    private OfflineTts speaker() {
+        if (speaker != null) return speaker;
+        if (!models.has(Models.VOICES)) throw new IllegalStateException("The voices are not here yet.");
+        // A phone does not have the memory for both.
+        forgetEar();
+        File folder = models.folder(Models.VOICES);
+        OfflineTtsSupertonicModelConfig files = new OfflineTtsSupertonicModelConfig();
+        files.setDurationPredictor(at(folder, "duration_predictor.int8.onnx"));
+        files.setTextEncoder(at(folder, "text_encoder.int8.onnx"));
+        files.setVectorEstimator(at(folder, "vector_estimator.int8.onnx"));
+        files.setVocoder(at(folder, "vocoder.int8.onnx"));
+        files.setTtsJson(at(folder, "tts.json"));
+        files.setUnicodeIndexer(at(folder, "unicode_indexer.bin"));
+        files.setVoiceStyle(at(folder, "voice.bin"));
+        OfflineTtsModelConfig model = new OfflineTtsModelConfig();
+        model.setSupertonic(files);
+        model.setNumThreads(THREADS);
+        model.setProvider("cpu");
+        model.setDebug(false);
+        OfflineTtsConfig config = new OfflineTtsConfig();
+        config.setModel(model);
+        config.setMaxNumSentences(1);
+        speaker = new OfflineTts(null, config);
+        return speaker;
+    }
+
+    private OfflineRecognizer ear() {
+        if (ear != null) return ear;
+        if (!models.has(Models.EARS)) throw new IllegalStateException("The model for listening is not here yet.");
+        forgetSpeaker();
+        File folder = models.folder(Models.EARS);
+        OfflineTransducerModelConfig files = new OfflineTransducerModelConfig();
+        files.setEncoder(at(folder, "encoder.int8.onnx"));
+        files.setDecoder(at(folder, "decoder.int8.onnx"));
+        files.setJoiner(at(folder, "joiner.int8.onnx"));
+        OfflineModelConfig model = new OfflineModelConfig();
+        model.setTransducer(files);
+        model.setTokens(at(folder, "tokens.txt"));
+        model.setModelType("nemo_transducer");
+        model.setNumThreads(THREADS);
+        model.setProvider("cpu");
+        model.setDebug(false);
+        FeatureConfig features = new FeatureConfig();
+        features.setSampleRate(16000);
+        features.setFeatureDim(80);
+        OfflineRecognizerConfig config = new OfflineRecognizerConfig();
+        config.setFeatConfig(features);
+        config.setModelConfig(model);
+        ear = new OfflineRecognizer(null, config);
+        return ear;
+    }
+
+    /** Only when nothing else is loaded: a transcript that is under way must not lose its model. */
+    void warm() {
+        if (ear == null) speaker();
+    }
+
+    Sound say(String id, String text, String lang, int sid, float speed, int seed) {
+        try {
+            if (stopped.contains(id)) throw new IllegalStateException(STOPPED);
+            GenerationConfig how = new GenerationConfig();
+            how.setSid(sid);
+            how.setSpeed(speed);
+            how.setNumSteps(8);
+            how.setExtra(Map.of("lang", lang, "seed", String.valueOf(seed)));
+            // The library looks for a method with exactly these types.
+            Function1<float[], Integer> goOn = new Function1<float[], Integer>() {
+                @Override
+                public Integer invoke(float[] piece) {
+                    return stopped.contains(id) ? 0 : 1;
+                }
+            };
+            GeneratedAudio made = speaker().generateWithConfigAndCallback(text, how, goOn);
+            if (stopped.contains(id)) throw new IllegalStateException(STOPPED);
+            if (made.getSamples().length == 0) throw new IllegalStateException("The voice made no sound for this line");
+            return new Sound(made.getSamples(), made.getSampleRate());
+        } finally {
+            stopped.remove(id);
+        }
+    }
+
+    /** One piece of a recording, as 16-bit numbers. Returns the pieces of words, with their times. */
+    JSONObject listen(byte[] pcm, int rate) throws JSONException {
+        ShortBuffer numbers = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+        float[] samples = new float[numbers.remaining()];
+        for (int i = 0; i < samples.length; i++) samples[i] = numbers.get(i) / 32768f;
+        OfflineRecognizer model = ear();
+        OfflineStream stream = model.createStream();
+        try {
+            stream.acceptWaveform(samples, rate);
+            model.decode(stream);
+            OfflineRecognizerResult heard = model.getResult(stream);
+            JSONObject answer = new JSONObject().put("tokens", new JSONArray(heard.getTokens())).put("timestamps", new JSONArray(heard.getTimestamps()));
+            float[] durations = heard.getDurations();
+            if (durations != null && durations.length > 0) answer.put("durations", new JSONArray(durations));
+            return answer;
+        } finally {
+            stream.release();
+        }
+    }
+}

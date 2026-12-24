@@ -124,6 +124,35 @@ Start `Calliope.exe` in it. The folder can be moved anywhere and needs nothing e
 
 </details>
 
+## On an Android phone
+
+The ten voices also read on a phone, without the internet. You need Android 8 or newer, on a phone with a 64-bit ARM processor, which nearly every phone of the last years has.
+
+1. Bring `calliope.v1.5.apk` to the phone and open it. Android asks whether this source may install apps. Say yes.
+2. The first start fetches the voices once: 129 MB.
+3. Transcribing is there too, for English and 24 other European languages. Its model is another 488 MB, and only comes when you ask for it.
+
+What the phone can do on top:
+
+- **Books.** Open a PDF, an e-book (EPUB), a text file or a web page. It finds the chapters, goes on to the next one by itself and remembers where you stopped.
+- **A photo of a page**, in English or Hindi.
+- **Share.** Select words in any app, or share a text, a link or a file, and choose *Read aloud with Calliope*.
+- **Lock screen and earphones.** Pause, go on, one line back or ahead.
+- **Record** something and get it as text.
+- **Small files.** What you save is M4A, about a tenth of a WAV.
+
+The internet is used for the voices, and for a web page that you ask for. What you write, open, photograph or record stays on the phone. Copy-protected e-books and PDFs that are only pictures cannot be opened.
+
+Your own voices, invented voices and dictation stay on the PC. They need more than a phone has.
+
+To make the app yourself, install a JDK (17 or newer) and the Android SDK, set `ANDROID_HOME`, and run:
+
+```powershell
+npm run android    # makes dist/calliope.v1.5.apk
+```
+
+The first time, this also makes a key in `android/calliope.jks`, with its password in `android/key.properties`. Keep both safe and private: a phone accepts a new version only with the same key.
+
 ## What to expect
 
 Measured on a laptop with an Intel i5-13420H and the graphics that are built into it.
@@ -204,6 +233,7 @@ Set `CALLIOPE_TRACE=1` to see every try of a line and what was heard.
 | [Omnilingual ASR](https://github.com/facebookresearch/omnilingual-asr) | Listening, for everybody else (Apache 2.0) |
 | [DPDFNet](https://github.com/ceva-ip/DPDFNet) | Takes room noise out of voice samples (Apache 2.0) |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Runs most of them (Apache 2.0) |
+| [PDF.js](https://github.com/mozilla/pdf.js), [Readability](https://github.com/mozilla/readability), [Tesseract.js](https://github.com/naptha/tesseract.js) and [fflate](https://github.com/101arrowz/fflate) | Books, web pages and photos on the phone (Apache 2.0, and MIT for the last) |
 | [The Met](https://www.metmuseum.org/art/collection) | The marble heads, from its Open Access collection (CC0). They are gods, athletes, a queen and an orator, and not the people they are named after here |
 | [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) | The letters (OFL 1.1) |
 

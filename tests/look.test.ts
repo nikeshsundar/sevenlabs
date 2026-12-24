@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { HOUSE } from '../src/main/library'
+import { HOUSE } from '../src/shared/house'
 import { levelAt } from '../src/shared/level'
 import { lookOf } from '../src/shared/look'
 
