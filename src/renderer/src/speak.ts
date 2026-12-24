@@ -4,7 +4,7 @@ import { HOUSE_LANGUAGES, languageFor, languagesOf, nameOf } from '../../shared/
 import { placesOf, toLines, type Line } from '../../shared/lines'
 import { toWav } from '../../shared/wav'
 import { player, toSamples, toTake, type Take } from './audio'
-import { $, clock, make, why } from './dom'
+import { $, PHONE, clock, make, why } from './dom'
 import { drawScore, placeAt, type Bar } from './score'
 import { sound } from './stage'
 import { state } from './state'
@@ -286,7 +286,8 @@ function changed(): void {
 function cannot(): string {
   if (state.voice?.kind !== 'house') return ''
   const lang = toParts().find((part) => !HOUSE_LANGUAGES.includes(part.lang))?.lang
-  return lang ? `${state.voice.name} does not speak ${nameOf(lang)}. A voice you make yourself does.` : ''
+  if (!lang) return ''
+  return `${state.voice.name} does not speak ${nameOf(lang)}.${PHONE ? '' : ' A voice you make yourself does.'}`
 }
 
 // ---- Showing ------------------------------------------------------------------
@@ -489,6 +490,8 @@ export function startSpeak(): void {
   speedSelect.value = String(state.settings.speed)
   qualitySelect.value = state.settings.quality
   fillVoices()
+  // On a phone, also when the next line is still in the making.
+  state.addEventListener('hush', () => phase !== 'still' && pause())
   state.addEventListener('voices', () => {
     fillVoices()
     changed()

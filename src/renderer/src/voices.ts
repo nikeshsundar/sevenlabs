@@ -3,7 +3,7 @@ import { earFor, type Ear } from '../../shared/ear'
 import { languageFor } from '../../shared/languages'
 import { lookOf } from '../../shared/look'
 import { Recorder, decode, player, toTake } from './audio'
-import { $, button, clock, color, make, sharpen, why } from './dom'
+import { $, PHONE, button, clock, color, make, sharpen, why } from './dom'
 import { sound } from './stage'
 import { show, state } from './state'
 
@@ -341,6 +341,7 @@ export function startVoices(): void {
   // A microphone must not stay open on a page that nobody sees.
   state.addEventListener('page', (event) => {
     const here = (event as CustomEvent).detail === 'voices'
+    if (PHONE) return
     if (here) void Recorder.prepare().catch(() => {})
     else if (recorder) void stopRecording()
   })

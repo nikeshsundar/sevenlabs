@@ -15,6 +15,7 @@
     "test:live": "vitest run --config vitest.live.config.ts",
     "models": "node scripts/get-models.mjs",
     "build:voice": "node scripts/build-voice.mjs",
+    "android": "node scripts/build-android.mjs",
     "film": "node scripts/test-app.mjs film && node scripts/pictures/film.mjs",
     "pictures": "electron scripts/pictures/make.cjs",
     "test:app": "node scripts/test-app.mjs",

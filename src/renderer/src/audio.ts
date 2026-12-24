@@ -32,6 +32,8 @@ export function toSamples({ pcm }: Take): Float32Array {
 /** Plays one sound at a time. Starting another stops the first, wherever it was started. */
 class Player {
   private context: AudioContext | null = null
+  /** Told when a sound starts and when it is over. */
+  changed: ((playing: boolean) => void) | undefined
   private now: { source: AudioBufferSourceNode; started: number; from: number; stopped?: () => void } | null = null
 
   play(sound: SoundData, options: { from?: number; delay?: number; ended?: () => void; stopped?: () => void } = {}): void {
@@ -49,10 +51,12 @@ class Player {
     source.onended = () => {
       if (this.now !== now) return
       this.now = null
+      this.changed?.(false)
       ended?.()
     }
     source.start(started, from)
     this.now = now
+    this.changed?.(true)
   }
 
   /** Seconds into the sound that is playing. */
@@ -66,6 +70,7 @@ class Player {
     this.now = null
     if (!now) return
     now.source.stop()
+    this.changed?.(false)
     now.stopped?.()
   }
 }

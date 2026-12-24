@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { GenerationConfig, OfflineRecognizer, OfflineSpeechDenoiser, OfflineTts } from 'sherpa-onnx-node'
 import { EAR_RATE, type Ear } from '../shared/ear'
-import { toPieces } from '../shared/pieces'
-import { textOf, toWords, type Word } from '../shared/words'
+import { listen, listenToAll, type Decode } from '../shared/listen'
+import { textOf, type Word } from '../shared/words'
 import { Stopped, type Sound } from './studio'
 
 /** Half of the cores: the other half keeps the PC pleasant to use. Measured best on 4 + 4 cores. */
@@ -65,18 +65,15 @@ export class House {
   async hear(samples: Float32Array, which: Ear, step?: (part: number) => void, signal?: AbortSignal): Promise<Word[]> {
     // Loads it even when there is nothing to hear yet.
     const ear = await this.ear(which)
-    const words: Word[] = []
-    for (const { start, end } of toPieces(samples, EAR_RATE)) {
+    const check = (): void => {
       if (signal?.aborted) throw new Stopped()
-      words.push(...(await listen(ear, which, samples.slice(start, end), start / EAR_RATE)))
-      step?.(end / samples.length)
     }
-    return words
+    return listenToAll(decoder(ear), which, samples, check, step)
   }
 
   /** What is heard in one line, all of it, however faint. */
   async proof(samples: Float32Array, which: Ear): Promise<string> {
-    return textOf(await listen(await this.ear(which), which, samples, 0))
+    return textOf(await listen(decoder(await this.ear(which)), which, samples, 0))
   }
 
   private ear(which: Ear): Promise<OfflineRecognizer> {
@@ -115,31 +112,13 @@ export class House {
   }
 }
 
-/**
- * Seconds of silence to put around what is heard. The next one is for when
- * nothing came out.
- *
- * The model for Europe sometimes writes nothing at all for clear speech. In 100
- * cuts of one talk that happened 11 times with 0.4 s of silence and twice with
- * 2 s; 40 people read with 3.8% and 2.6% of the words wrong. Faint noise also
- * helps with that talk, but ruins quiet recordings. See bench/choose.cjs.
- */
-const QUIET = { europe: [2, 0.2, 3], world: [0.4, 1] }
-
-async function listen(ear: OfflineRecognizer, which: Ear, samples: Float32Array, offset: number): Promise<Word[]> {
-  for (const quiet of which === 'europe' ? QUIET.europe : QUIET.world) {
-    const start = Math.round(quiet * EAR_RATE)
-    const padded = new Float32Array(samples.length + 2 * start)
-    padded.set(samples, start)
+const decoder =
+  (ear: OfflineRecognizer): Decode =>
+  (samples) => {
     const stream = ear.createStream()
-    stream.acceptWaveform({ samples: padded, sampleRate: EAR_RATE })
-    const words = toWords(await ear.decodeAsync(stream), offset - quiet)
-    const latest = offset + samples.length / EAR_RATE
-    const inside = (time: number): number => Math.min(latest, Math.max(offset, time))
-    if (words.length) return words.map(({ text, from, to }) => ({ text, from: inside(from), to: inside(to) }))
+    stream.acceptWaveform({ samples, sampleRate: EAR_RATE })
+    return ear.decodeAsync(stream)
   }
-  return []
-}
 
 /** Loads a thing once, even when two ask at the same time. A failure may be tried again. */
 function once<T>(slot: Slot<T>, make: () => Promise<T>): Promise<T> {

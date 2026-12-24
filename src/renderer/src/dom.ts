@@ -4,6 +4,9 @@ export function $<T extends HTMLElement = HTMLElement>(id: string): T {
   return found as T
 }
 
+/** The app for Android shows the same pages. It has no voices of your own and no dictation. */
+export const PHONE = document.documentElement.classList.contains('phone')
+
 export function make<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag)
   if (text) element.textContent = text

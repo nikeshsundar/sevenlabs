@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { HOUSE, Library } from '../src/main/library'
+import { Library } from '../src/main/library'
+import { HOUSE } from '../src/shared/house'
 
 const folder = mkdtempSync(join(tmpdir(), 'calliope-library-'))
 afterEach(() => rmSync(folder, { recursive: true, force: true }))

@@ -11,3 +11,11 @@ node_modules/
 /bench/build/
 __pycache__/
 *.tsbuildinfo
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/app/src/main/assets/pages/
+/android/libs/
+/android/local.properties
+/android/calliope.jks
+/android/key.properties

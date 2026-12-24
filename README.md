@@ -124,6 +124,24 @@ Start `Calliope.exe` in it. The folder can be moved anywhere and needs nothing e
 
 </details>
 
+## On an Android phone
+
+The ten voices also read on a phone, by themselves and without the internet. You need Android 8 or newer, on a phone with a 64-bit ARM processor, which nearly every phone of the last years has.
+
+1. Bring `Calliope.apk` to the phone and open it. Android asks whether this source may install apps. Say yes.
+2. The first start fetches the voices once: 129 MB.
+3. Transcribing is there too, for English and 24 other European languages. Its model is another 488 MB, and only comes when you ask for it.
+
+Your own voices, invented voices and dictation stay on the PC. They need more than a phone has.
+
+To make the app yourself, install a JDK (17 or newer) and the Android SDK, set `ANDROID_HOME`, and run:
+
+```powershell
+npm run android    # makes dist/Calliope.apk
+```
+
+The first time, this also makes a key in `android/calliope.jks`, with its password in `android/key.properties`. Keep both safe and private: a phone accepts a new version only with the same key.
+
 ## What to expect
 
 Measured on a laptop with an Intel i5-13420H and the graphics that are built into it.
