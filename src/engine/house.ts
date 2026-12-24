@@ -1,6 +1,8 @@
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { GenerationConfig, OfflineRecognizer, OfflineSpeechDenoiser, OfflineTts } from 'sherpa-onnx-node'
+import { withBlends } from '../shared/blend'
 import { EAR_RATE, type Ear } from '../shared/ear'
 import { listen, listenToAll, type Decode } from '../shared/listen'
 import { textOf, type Word } from '../shared/words'
@@ -33,11 +35,14 @@ export class House {
     return file
   }
 
-  /** Says a line in one of the ten voices that come with Calliope. */
-  async say(text: string, lang: string, sid: number, speed: number, seed: number, signal?: AbortSignal): Promise<Sound> {
+  private async makeSpeaker(): Promise<OfflineTts> {
     const at = (name: string): string => this.file('supertonic', name)
-    const tts = await once(this.speaker, () =>
-      OfflineTts.createAsync({
+    // The library only reads files, and the folder of the models may not be ours to write in.
+    const folder = mkdtempSync(join(tmpdir(), 'calliope-'))
+    const voiceStyle = join(folder, 'voices.bin')
+    try {
+      writeFileSync(voiceStyle, withBlends(readFileSync(at('voice.bin'))))
+      return await OfflineTts.createAsync({
         model: {
           supertonic: {
             durationPredictor: at('duration_predictor.int8.onnx'),
@@ -46,7 +51,7 @@ export class House {
             vocoder: at('vocoder.int8.onnx'),
             ttsJson: at('tts.json'),
             unicodeIndexer: at('unicode_indexer.bin'),
-            voiceStyle: at('voice.bin')
+            voiceStyle
           },
           numThreads: THREADS,
           provider: 'cpu',
@@ -54,7 +59,14 @@ export class House {
         },
         maxNumSentences: 1
       })
-    )
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  }
+
+  /** Says a line in one of the voices that come with Calliope. */
+  async say(text: string, lang: string, sid: number, speed: number, seed: number, signal?: AbortSignal): Promise<Sound> {
+    const tts = await once(this.speaker, () => this.makeSpeaker())
     return generate(tts, text, new GenerationConfig({ sid, speed, numSteps: 8, extra: { lang, seed } }), signal)
   }
 

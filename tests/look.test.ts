@@ -5,9 +5,10 @@ import { HOUSE } from '../src/shared/house'
 import { levelAt } from '../src/shared/level'
 import { lookOf } from '../src/shared/look'
 
-it('gives every house voice a head and a colour of its own', () => {
+it('gives every house voice a colour of its own, and a head or a letter', () => {
   const looks = HOUSE.map(lookOf)
-  for (const { head } of looks) expect(existsSync(join('src/renderer/public', head!))).toBe(true)
+  for (const { head, letter } of looks) expect(head ? existsSync(join('src/renderer/public', head)) : letter !== '').toBe(true)
+  expect(looks.filter((look) => look.head)).toHaveLength(10)
   expect(new Set(looks.map((look) => look.color)).size).toBe(HOUSE.length)
 })
 

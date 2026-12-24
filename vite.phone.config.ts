@@ -22,6 +22,8 @@ export default defineConfig({
     {
       name: 'phone',
       generateBundle() {
+        // For Engine.java.
+        this.emitFile({ type: 'asset', fileName: 'blends.json', source: readFileSync(resolve(__dirname, 'src/shared/blends.json')) })
         for (const [name, read] of Object.entries(OCR)) this.emitFile({ type: 'asset', fileName: `ocr/${name}`, source: read() })
       },
       transformIndexHtml: {

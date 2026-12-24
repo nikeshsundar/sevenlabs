@@ -14,10 +14,14 @@ import com.k2fsa.sherpa.onnx.OfflineTts;
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
+import java.nio.file.Files;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -51,18 +55,20 @@ final class Engine {
     private static Engine only;
 
     static synchronized Engine of(Context context) {
-        if (only == null) only = new Engine(new Models(context.getApplicationContext()));
+        if (only == null) only = new Engine(context.getApplicationContext());
         return only;
     }
 
     final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Context context;
     private final Models models;
     private final Set<String> stopped = ConcurrentHashMap.newKeySet();
     private OfflineTts speaker;
     private OfflineRecognizer ear;
 
-    private Engine(Models models) {
-        this.models = models;
+    private Engine(Context context) {
+        this.context = context;
+        models = new Models(context);
     }
 
     void stop(String id) {
@@ -91,6 +97,43 @@ final class Engine {
         return new File(folder, name).getPath();
     }
 
+    /** Adds the voices that are mixed from the others. See src/shared/blend.ts, which explains the file. */
+    private File voices(File original) {
+        try (InputStream recipe = context.getAssets().open("pages/blends.json")) {
+            ByteBuffer from = ByteBuffer.wrap(Files.readAllBytes(original.toPath())).order(ByteOrder.LITTLE_ENDIAN);
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int count; (count = recipe.read(buffer)) > 0; ) text.write(buffer, 0, count);
+            File file = new File(context.getCacheDir(), "voices.bin");
+            Files.write(file.toPath(), withBlends(from, new JSONArray(text.toString("UTF-8"))));
+            return file;
+        } catch (IOException | JSONException error) {
+            throw new IllegalStateException("I cannot read the voices.", error);
+        }
+    }
+
+    static byte[] withBlends(ByteBuffer from, JSONArray blends) throws JSONException {
+        int count = (int) from.getLong(0);
+        int[] parts = {(int) (from.getLong(8) * from.getLong(16)), (int) (from.getLong(32) * from.getLong(40))};
+        int all = count + blends.length();
+        ByteBuffer out = ByteBuffer.allocate(48 + all * (parts[0] + parts[1]) * 4).order(ByteOrder.LITTLE_ENDIAN);
+        out.putLong(all).putLong(from.getLong(8)).putLong(from.getLong(16)).putLong(all).putLong(from.getLong(32)).putLong(from.getLong(40));
+        int read = 48;
+        for (int size : parts) {
+            out.put(from.array(), read, count * size * 4);
+            for (int b = 0; b < blends.length(); b++) {
+                JSONArray blend = blends.getJSONArray(b);
+                for (int i = 0; i < size; i++) {
+                    double sum = 0;
+                    for (int voice = 0; voice < count; voice++) sum += blend.getDouble(voice) * from.getFloat(read + (voice * size + i) * 4);
+                    out.putFloat((float) sum);
+                }
+            }
+            read += count * size * 4;
+        }
+        return out.array();
+    }
+
     private OfflineTts speaker() {
         if (speaker != null) return speaker;
         if (!models.has(Models.VOICES)) throw new IllegalStateException("The voices are not here yet.");
@@ -104,7 +147,7 @@ final class Engine {
         files.setVocoder(at(folder, "vocoder.int8.onnx"));
         files.setTtsJson(at(folder, "tts.json"));
         files.setUnicodeIndexer(at(folder, "unicode_indexer.bin"));
-        files.setVoiceStyle(at(folder, "voice.bin"));
+        files.setVoiceStyle(voices(new File(folder, "voice.bin")).getPath());
         OfflineTtsModelConfig model = new OfflineTtsModelConfig();
         model.setSupertonic(files);
         model.setNumThreads(THREADS);

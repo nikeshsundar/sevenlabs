@@ -6,9 +6,8 @@
 import './phone.css'
 import { STOPPED, type Bridge, type SoundData } from '../../shared/bridge'
 import { EAR_RATE } from '../../shared/ear'
-import { HOUSE } from '../../shared/house'
+import { finish, HOUSE, speedOf } from '../../shared/house'
 import { listenToAll } from '../../shared/listen'
-import { houseSpeed } from '../../shared/pace'
 import { merge, settingsFrom } from '../../shared/settings'
 import { trim } from '../../shared/trim'
 import type { Heard } from '../../shared/words'
@@ -129,10 +128,10 @@ const bridge: Bridge = {
   async say({ id, text, lang, voice, speed, seed }) {
     const sid = HOUSE.find((one) => one.id === voice)?.sid
     if (sid === undefined) throw new Error('This voice is gone')
-    const { sound, rate } = await ask<{ sound: string; rate: number }>('say', { id, text, lang, sid, speed: houseSpeed(speed), seed })
+    const { sound, rate } = await ask<{ sound: string; rate: number }>('say', { id, text, lang, sid, speed: speedOf(sid, speed, text), seed })
     const answer = await fetch(sound)
     if (!answer.ok) throw new Error('The sound got lost. Please try again.')
-    return { samples: trim(new Float32Array(await answer.arrayBuffer()), rate), rate }
+    return finish(sid, { samples: trim(new Float32Array(await answer.arrayBuffer()), rate), rate })
   },
   warm: () => void (phone.has('voices') && ask('warm').catch(() => {})),
   stop(id) {
@@ -230,7 +229,7 @@ if (!phone.has('voices')) {
   gate(
     document.body,
     'voices',
-    'Ten voices, once',
+    'Twelve voices, once',
     'Calliope reads to you on the phone itself, without the internet. For that it has to fetch its voices one time: 129 MB, best over Wi-Fi.',
     'Get the voices',
     () => window.calliope.warm()

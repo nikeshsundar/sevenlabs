@@ -2,8 +2,8 @@ import type { Spoken, Voice } from '../../shared/bridge'
 import type { Reaction } from '../../shared/tags'
 
 /**
- * Laughs and sighs of the ten house voices. The voices can make them, but often
- * say the word "sigh" instead. These takes were chosen from some 1,500, with a
+ * Laughs and sighs of the house voices. The voices can make them, but often
+ * say the word "sigh" instead. These takes were chosen from some 1,700, with a
  * listener that knows sounds (CED) and one that writes down words.
  * The names are voice-reaction-take.
  */

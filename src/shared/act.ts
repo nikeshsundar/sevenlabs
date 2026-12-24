@@ -18,7 +18,7 @@ export function act(samples: Float32Array, rate: number, mood: Mood): Float32Arr
 }
 
 const HOP_S = 0.005
-const LOWEST = 65
+const LOWEST = 50
 const HIGHEST = 420
 
 /** The pitch every 5 ms, 0 where there is no voice: in an s, or in silence. */
@@ -283,13 +283,14 @@ function loudness(samples: Float32Array): number {
   return Math.sqrt(sum / Math.max(1, samples.length))
 }
 
-/** As loud as the mood wants it beside the plain line. What is too loud is bent, not cut off. */
+/** As loud as the mood wants it beside the plain line. */
 function level(samples: Float32Array, before: Float32Array, volume: number): Float32Array {
   const gain = (loudness(before) * volume) / Math.max(1e-6, loudness(samples))
-  const free = 0.7
-  return samples.map((x) => {
-    const y = x * gain
-    const size = Math.abs(y)
-    return size <= free ? y : Math.sign(y) * (free + (0.97 - free) * Math.tanh((size - free) / (0.97 - free)))
-  })
+  return samples.map((x) => bend(x * gain))
+}
+
+/** What is too loud is bent, not cut off. */
+export function bend(x: number): number {
+  const size = Math.abs(x)
+  return size <= 0.7 ? x : Math.sign(x) * (0.7 + 0.27 * Math.tanh((size - 0.7) / 0.27))
 }

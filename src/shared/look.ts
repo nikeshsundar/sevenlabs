@@ -18,12 +18,20 @@ const HOUSE: Record<string, string> = {
   Linus: '#ffd84d',
   Arion: '#33c4c0',
   Musaeus: '#ff9440',
-  Homer: '#8fd14f'
+  Homer: '#8fd14f',
+  Atlas: '#e5484d',
+  Hera: '#e879f9'
 }
-const COLORS = Object.values(HOUSE)
+/** Mixed voices have no marble head, only their letter in stone. */
+const HEADLESS = ['Atlas', 'Hera']
+/** Only the first ten, so that voices made earlier keep their colour. */
+const COLORS = Object.values(HOUSE).slice(0, 10)
 
 export function lookOf(voice: Pick<Voice, 'id' | 'name' | 'kind'>): Look {
-  if (voice.kind === 'house' && HOUSE[voice.name]) return { color: HOUSE[voice.name]!, head: `./heads/${voice.name.toLowerCase()}.webp`, letter: '' }
+  if (voice.kind === 'house' && HOUSE[voice.name]) {
+    const head = !HEADLESS.includes(voice.name)
+    return { color: HOUSE[voice.name]!, head: head ? `./heads/${voice.name.toLowerCase()}.webp` : null, letter: head ? '' : voice.name[0]! }
+  }
   // The same voice always gets the same colour, also after it is renamed.
   let sum = 0
   for (const letter of voice.id) sum = (sum * 31 + letter.codePointAt(0)!) % 1_000_003

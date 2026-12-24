@@ -4,7 +4,7 @@ import type { Word } from './words'
 export interface Voice {
   id: string
   name: string
-  /** One of the ten that come with Calliope, or learned from a person. */
+  /** One of those that come with Calliope, or learned from a person. */
   kind: 'house' | 'own'
   /** Its place in the house model. */
   sid?: number

@@ -7,7 +7,8 @@ import { STOPPED, type Dictation, type Draft, type SoundData, type Spoken, type 
 import { keyOf } from '../shared/hotkey'
 import { chooseSample, complaint, measure } from '../shared/sample'
 import { isFine, isLost, mistakes } from '../shared/proof'
-import { houseSpeed, paceFor } from '../shared/pace'
+import { finish, speedOf } from '../shared/house'
+import { paceFor } from '../shared/pace'
 import { merge, settingsFrom } from '../shared/settings'
 import { resample } from '../shared/resample'
 import { trim } from '../shared/trim'
@@ -96,14 +97,16 @@ async function warm(): Promise<void> {
 
 async function say(wish: Wish, signal: AbortSignal, step: (part: number) => void): Promise<Spoken> {
   const { samples, rate, heard } = await speak(wish, signal, step)
-  return { samples: trim(samples, rate), rate, heard }
+  const sound = { samples: trim(samples, rate), rate }
+  const { sid } = library.find(wish.voice)
+  return { ...(sid === undefined ? sound : finish(sid, sound)), heard }
 }
 
 async function speak(wish: Wish, signal: AbortSignal, step: (part: number) => void): Promise<Spoken> {
   const voice = library.find(wish.voice)
   const { text, lang, seed, speed, quality } = wish
   if (voice.kind === 'house') {
-    return helper.ask('say', { text, lang, sid: voice.sid!, speed: houseSpeed(speed), seed }, signal)
+    return helper.ask('say', { text, lang, sid: voice.sid!, speed: speedOf(voice.sid!, speed, text), seed }, signal)
   }
   await learn(voice.id)
   const like = { file: library.studioPath(voice.id), said: voice.said! }
