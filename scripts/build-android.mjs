@@ -2,7 +2,7 @@
  * Makes the app for Android: npm run android
  *
  * Needs a JDK, 17 or newer, and the Android SDK, whose folder is in ANDROID_HOME.
- * Everything else is fetched. The app ends up in dist, as calliope.v2.1.apk or whatever its version is.
+ * Everything else is fetched. The app ends up in dist, as calliope.v2.2.apk or whatever its version is.
  */
 import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'

@@ -20,6 +20,8 @@ const VOWELS = 'AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻɐ'
 const SOUNDS = /[AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻɐbdfhjklmnpstvwzðŋɡɹɾʃʒʤʧθ]/
 /** After these, a t between two vowels is soft, like in "water". */
 const SOFT = 'AIOWYiuæɑəɛɪɹʊʌ'
+/** These count twice. */
+const LONG = 'AIOQWYʤʧ'
 
 /** The file of the engine: a word, and its sounds with spaces between them. */
 export function dictionaryFrom(text: string): Map<string, string> {
@@ -154,14 +156,21 @@ function stressed(said: string, how: number): string {
 /** Said letter by letter, though in small letters they are words. */
 const SPELLED = new Set('US IT UN EU PM AM ID IP UP MP PR HR OS PC AC DC BA MA PA'.split(' '))
 
-const VERB_AFTER = new Set("to i you we they who will would can could should must may might shall don't didn't doesn't won't can't couldn't wouldn't shouldn't i'll you'll we'll they'll he'll she'll let's please cannot and never always".split(' '))
-const NOUN_AFTER = new Set('the a an my your his her its our their this that these those no some any of in on for with new good great same first last'.split(' '))
+const VERB_AFTER = new Set("to i you we they who will would can could should must may might shall don't didn't doesn't won't can't couldn't wouldn't shouldn't i'll you'll we'll they'll he'll she'll let's please cannot never always".split(' '))
+const NOUN_AFTER = new Set('the a an my your his her its our their this that these those no some any of in on for with new good great same first last make makes made making much little such full public private daily personal common'.split(' '))
 const OBJECT = new Set('the a an my your his her its our their this that it him them us me'.split(' '))
 const PERFECT = new Set("have has had was were been be is are i've you've we've they've he'd she'd they'd i'd having being just already never ever".split(' '))
+const APART = new Set('up down apart off out open'.split(' '))
 const PLACE = new Set('in with at on near here there together alone by without under through forever'.split(' '))
+
+/** "He did not use it", "did she live here": the words before the one before tell. */
+const HELPS = new Set("do does did don't doesn't didn't will would can could should must may might shall let make made help see saw hear heard".split(' '))
+const BE = new Set('be is are was were am been being'.split(' '))
 
 interface Around {
   before: string
+  /** The word before that one. */
+  earlier: string
   after: string
   /** The sound that follows: a vowel, or not, or nothing because of a comma. */
   vowel: boolean | null
@@ -192,7 +201,8 @@ export class Pronouncer {
       pieces.push(rest.slice(0, cut).trim())
       rest = rest.slice(cut).trim()
     }
-    return rest ? [...pieces, rest] : pieces
+    // How this model writes the soft t of "water" and the swallowed one of "button".
+    return (rest ? [...pieces, rest] : pieces).map((piece) => piece.replaceAll('ɾ', 'T').replaceAll('ʔ', 't'))
   }
 
   /** The sounds of a text. */
@@ -200,9 +210,9 @@ export class Pronouncer {
     const pieces = asSpoken(text, this.british).normalize('NFC').match(/'?[\p{L}\p{M}]+(?:['.-][\p{L}\p{M}]+)*'?|\.{2,}|[^\p{L}\p{M}]/gu) ?? []
     const isWord = (piece: string | undefined): boolean => !!piece && /\p{L}/u.test(piece)
     const names = pieces.map((piece) => (isWord(piece) ? piece.toLowerCase() : ''))
-    const near = (from: number, step: number): string => {
+    const near = (from: number, step: number, count = 1): string => {
       for (let i = from + step; i >= 0 && i < pieces.length; i += step) {
-        if (names[i]) return names[i]!
+        if (names[i] && !--count) return names[i]!
         if (/[.,;:!?…—]/.test(pieces[i]!)) return ''
       }
       return ''
@@ -216,14 +226,15 @@ export class Pronouncer {
     for (let i = pieces.length - 1; i >= 0; i--) {
       const piece = pieces[i]!
       let said = ''
-      if (isWord(piece)) said = this.word(piece, { before: near(i, -1), after: near(i, 1), vowel }, shouting)
+      if (isWord(piece)) said = this.word(piece, { before: near(i, -1), earlier: near(i, -1, 2), after: near(i, 1), vowel }, shouting)
       else if (/^\.{2,}$/.test(piece)) said = '…'
       else if (piece === '–' || piece === '−' || (piece === '-' && /^\s?$/.test(pieces[i - 1] ?? ''))) said = '—'
       else if (/^[;:,.!?—…"“”() ]$/.test(piece)) said = quotes[i]!
       else if (/^\s$/.test(piece)) said = ' '
       out = said + out
       const first = SOUNDS.exec(said)?.[0]
-      if (first) vowel = VOWELS.includes(first)
+      // Before the short "a" people say "tuh a", as if no vowel came.
+      if (first) vowel = VOWELS.includes(first) && first !== 'ɐ'
       else if (/[;:,.!?—…]/.test(said)) vowel = null
     }
     return out.replace(/\s+/g, ' ').replace(/ (?=[;:,.!?…])/g, '').trim()
@@ -245,11 +256,11 @@ export class Pronouncer {
     if (word.includes('.')) {
       const parts = word.split('.')
       if (parts.every((part) => part.length < 3)) return this.letters(small.replaceAll('.', ''))
-      return parts.map((part) => this.word(part, { before: '', after: '', vowel: null }, shouting)).join('. ')
+      return parts.map((part) => this.word(part, { before: '', earlier: '', after: '', vowel: null }, shouting)).join('. ')
     }
     const known = this.variant(small, around) ?? this.known(small)
     if (known) return how ? stressed(known, how) : known
-    if (word.includes('-')) return this.compound(word.split('-'), around, shouting)
+    if (word.includes('-')) return this.compound(word.split('-'), around, shouting, true)
     // WhatsApp, iPhone, PDFs
     const humps = /^\p{Lu}{2,}s$/u.test(word) ? null : word.match(/\p{Lu}{2,}(?!\p{Ll})|\p{Lu}?\p{Ll}+|\p{Lu}/gu)
     if (humps && humps.length > 1 && humps.join('') === word) return this.compound(humps, around, shouting)
@@ -269,25 +280,35 @@ export class Pronouncer {
   }
 
   /** The small words, which change with what follows. */
-  private weak(small: string, word: string, { after, vowel }: Around): string | undefined {
+  private weak(small: string, word: string, { before, after, vowel }: Around): string | undefined {
     if (small === 'a') return word === 'a' || after ? 'ɐ' : undefined
     if (small === 'an') return 'ɐn'
     if (small === 'i') return 'ˌI'
     if (small === 'the') return vowel ? 'ði' : 'ðə'
     if (small === 'to') return vowel === null ? (this.british ? 'tuː' : 'tu') : vowel ? 'tʊ' : 'tə'
     if (small === 'am' && vowel !== null) return 'ɐm'
+    // "Come in."
+    if (small === 'in' && vowel === null && !after) return 'ˈɪn'
+    if (word === 'Polish' && before) return this.british ? 'pˈQlɪʃ' : 'pˈOlɪʃ'
     return undefined
   }
 
-  private variant(word: string, { before, after, vowel }: Around): string | undefined {
+  private variant(word: string, { before, earlier, after, vowel }: Around): string | undefined {
     const one = this.special.words[word]
     if (!one) return undefined
     if (one.end && vowel === null && !after) return one.end
     if (word === 'used') return after === 'to' && !PERFECT.has(before) ? one.past : one.else
-    if (one.past && PERFECT.has(before)) return one.past
+    const helped = HELPS.has(before === 'not' || /^(he|she|it|i|you|we|they)$/.test(before) ? earlier : '')
+    if (one.past && (PERFECT.has(before) || (/^(he|she)$/.test(before) && !helped))) return one.past
+    if (helped && one.verb) return one.verb
     if (word === 'live') return VERB_AFTER.has(before) || (PLACE.has(after) && !PERFECT.has(before)) ? one.verb : one.else
+    // "She lives here", "he records", but "nine lives".
+    if (one.verb && word.endsWith('s') && /^(he|she|it|who|which|everyone|everybody|someone|nobody)$/.test(before)) return one.verb
+    if (word === 'close' && NOUN_AFTER.has(before)) return one.noun && after === 'of' ? one.noun : one.else
+    if (word === 'use' && !helped && !VERB_AFTER.has(before) && (after === 'of' || before.endsWith("'s"))) return one.noun
     if (one.noun && NOUN_AFTER.has(before)) return one.noun
-    if (one.verb && !NOUN_AFTER.has(before) && (VERB_AFTER.has(before) || OBJECT.has(after))) return one.verb
+    if (one.verb && ((word === 'object' && after === 'to') || (/^(tear|wind)$/.test(word) && APART.has(after))) && !NOUN_AFTER.has(before)) return one.verb
+    if (one.verb && !NOUN_AFTER.has(before) && !BE.has(before) && (VERB_AFTER.has(before) || OBJECT.has(after))) return one.verb
     return one.else
   }
 
@@ -297,34 +318,36 @@ export class Pronouncer {
     return last < 0 ? said : `${said.slice(0, last)}ˈ${said.slice(last + 1)}`
   }
 
-  /** The first part of a double word is the strong one. */
-  private compound(parts: string[], around: Around, shouting: boolean): string {
-    return parts
-      .filter(Boolean)
-      .map((part, i) => {
-        const said = part.length === 1 ? this.letters(part.toLowerCase()) : this.word(part, { ...around, vowel: false }, shouting)
-        return stressed(said, i ? -1 : 2)
-      })
-      .join('')
+  /** The first part of a name like YouTube is the strong one, and the longer half of a word like "well-known". */
+  private compound(parts: string[], around: Around, shouting: boolean, hyphens = false): string {
+    const said = parts.filter(Boolean).map((part) => (part.length === 1 ? this.letters(part.toLowerCase()) : this.word(part, { ...around, vowel: false }, shouting)))
+    if (!hyphens || parts[0]?.length === 1) return said.map((one, i) => stressed(one, i ? -1 : 2)).join('')
+    const loud = said.map((one, i) => ({ i, one, long: [...one].reduce((sum, sound) => sum + (LONG.includes(sound) ? 2 : 1), 0) })).filter(({ one }) => one.includes('ˈ'))
+    if (loud.length <= (said.length + 1) >> 1) return said.join('')
+    for (const { i } of loud.sort((a, b) => a.long - b.long || a.i - b.i).slice(0, said.length >> 1)) said[i] = stressed(said[i]!, -1)
+    return said.join('')
   }
 
   /** Known words with -s, -ed, -ing at their end. */
   private ending(word: string): string | undefined {
     const of = (...stems: string[]): string | undefined => stems.map((stem) => (stem.length > 1 ? this.known(stem) : undefined)).find(Boolean)
+    // "Lived" and "housed" come from the verbs.
+    const verb = (...stems: string[]): string | undefined => stems.map((stem) => this.special.words[stem]?.verb).find(Boolean) ?? of(...stems)
     const weak = this.british ? 'ɪ' : 'ᵻ'
+    const soft = (said: string): string => (this.british ? said : said.replace(new RegExp(`(?<=[${SOFT}])t$`), 'ɾ'))
     let stem: string | undefined
     if (/s'?$/.test(word) && !word.endsWith('ss')) {
       stem = word.endsWith("'s") ? (of(word.slice(0, -2)) ?? this.guess(word.slice(0, -2).replace(/[^a-z]/g, ''))) : of(word.replace(/s'?$/, ''), word.replace(/es$/, ''), word.replace(/ies$/, 'y'))
       if (stem) return stem + (/[ptkfθ]$/.test(stem) ? 's' : /[szʃʒʧʤ]$/.test(stem) ? `${weak}z` : 'z')
     }
     if (word.endsWith('ed')) {
-      stem = of(word.slice(0, -1), word.slice(0, -2), word.replace(/(.)\1ed$/, '$1'), word.replace(/ied$/, 'y'))
-      if (stem) return /[td]$/.test(stem) ? `${stem}${weak}d` : stem + (/[pkfθʃsʧ]$/.test(stem) ? 't' : 'd')
+      stem = verb(word.slice(0, -1), word.slice(0, -2), word.replace(/(.)\1ed$/, '$1'), word.replace(/ied$/, 'y'))
+      if (stem) return /[td]$/.test(stem) ? `${soft(stem)}${weak}d` : stem + (/[pkfθʃsʧ]$/.test(stem) ? 't' : 'd')
     }
     if (/in[g']$/.test(word)) {
-      stem = of(word.slice(0, -3), `${word.slice(0, -3)}e`, word.replace(/(.)\1ing$/, '$1'))
+      stem = verb(word.slice(0, -3), `${word.slice(0, -3)}e`, word.replace(/(.)\1ing$/, '$1'))
       if (stem && this.british) return `${stem}${/re?in[g']$/.test(word) && /[əː]$/.test(stem) ? 'ɹ' : ''}ɪŋ`
-      if (stem) return `${stem.replace(new RegExp(`(?<=[${SOFT}])t$`), 'ɾ')}ɪŋ`
+      if (stem) return `${soft(stem)}ɪŋ`
     }
     return undefined
   }

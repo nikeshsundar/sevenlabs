@@ -3,7 +3,7 @@ import { lookOf } from '../../shared/look'
 import { languageFor, languagesOf, nameOf, spokenBy } from '../../shared/languages'
 import { act } from '../../shared/act'
 import { placesOf, toLines, type Line } from '../../shared/lines'
-import { gentle } from '../../shared/natural'
+import { breathAfter, gentle, NATURAL_CUT } from '../../shared/natural'
 import { toTakes } from '../../shared/studio'
 import { complaintAbout, MENU, withoutTags } from '../../shared/tags'
 import { toWav } from '../../shared/wav'
@@ -112,7 +112,8 @@ function toParts(): Part[] {
   const studio = state.voice?.kind === 'studio'
   const natural = state.voice?.kind === 'natural'
   // My own voices say a line again when a word is wrong. Short lines cost less.
-  const all = (studio ? toTakes(text.value) : toLines(text.value, own ? { least: 50, most: 160 } : natural ? { least: 60, most: 220 } : undefined)).map((line) => {
+  const all = (studio ? toTakes(text.value) : toLines(text.value, own ? { least: 50, most: 160 } : natural ? NATURAL_CUT : undefined)).map((line) => {
+    if (natural) line.pause = breathAfter(line.text, line.pause)
     // "[laughs]" is not a word in any language.
     const lang = line.reaction ? state.settings.lang : languageFor(studio ? withoutTags(line.text) : line.text, state.settings.lang)
     const base = JSON.stringify([line.text, lang, voice, speed, own && quality, line.mood, line.reaction])

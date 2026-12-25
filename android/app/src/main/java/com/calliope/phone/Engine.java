@@ -251,7 +251,11 @@ final class Engine {
             how.setSpeed(speed);
             how.setNumSteps(8);
             how.setExtra(Map.of("lang", lang, "seed", String.valueOf(seed)));
-            if (sounds != null) how.setPhonemeCodepoints(codes(sounds));
+            if (sounds != null) {
+                how.setPhonemeCodepoints(codes(sounds));
+                // Without this the library cuts every pause to a fifth, and the voice never breathes.
+                how.setSilenceScale(1);
+            }
             // The library looks for a method with exactly these types.
             Function1<float[], Integer> goOn = new Function1<float[], Integer>() {
                 @Override

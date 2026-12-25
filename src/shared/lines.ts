@@ -27,6 +27,8 @@ export interface Cut {
   least: number
   /** A sentence longer than this is cut at a comma, or failing that a space. */
   most: number
+  /** The first line needs only so many, the next one twice as many, and so on until `least`. */
+  first?: number
 }
 
 const PAUSE = { sentence: 0.4, paragraph: 0.85, reaction: 0.12, turn: 0.15 }
@@ -156,6 +158,7 @@ function wait(lines: Line[], seconds: number): void {
 function addWords(lines: Line[], words: string, cut: Cut): void {
   const first = lines.length
   let held = ''
+  const least = (): number => (cut.first ? Math.min(cut.least, cut.first * (lines.length + 1)) : cut.least)
   const put = (): void => {
     if (speakable(held)) lines.push({ text: held, pause: PAUSE.sentence })
     held = ''
@@ -168,11 +171,11 @@ function addWords(lines: Line[], words: string, cut: Cut): void {
     } else {
       held = joined
     }
-    if (lengthOf(held) >= cut.least) put()
+    if (lengthOf(held) >= least()) put()
   }
   // A short last sentence joins the one before it, so "Yes." is not alone.
   const last = lines.length > first ? lines.at(-1) : undefined
-  if (held && last && lengthOf(held) < cut.least / 2 && lengthOf(last.text) + lengthOf(held) < cut.most) {
+  if (held && last && lengthOf(held) < Math.min(cut.least, 60) / 2 && lengthOf(last.text) + lengthOf(held) < cut.most) {
     last.text += ` ${held}`
     held = ''
   }

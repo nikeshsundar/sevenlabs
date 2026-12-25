@@ -10,7 +10,7 @@ import { finish, HOUSE, speedOf } from '../../shared/house'
 import { onlyEnglish } from '../../shared/languages'
 import { listenToAll } from '../../shared/listen'
 import { merge, settingsFrom } from '../../shared/settings'
-import { NATURAL } from '../../shared/natural'
+import { NATURAL, paceOf } from '../../shared/natural'
 import { dictionaryFrom, guesserFrom, Pronouncer } from '../../shared/pronounce'
 import { answerOf, MODELS, questionFor, simpler, STUDIO, toTakes } from '../../shared/studio'
 import { trim } from '../../shared/trim'
@@ -231,7 +231,7 @@ const bridge: Bridge = {
     if (STUDIO.some((one) => one.id === voice)) return sayInStudio(wish)
     const { sid, kind, accent } = [...HOUSE, ...NATURAL].find((one) => one.id === voice) ?? {}
     if (sid === undefined) throw new Error('This voice is gone')
-    const how = kind === 'natural' ? { sounds: await soundsOf(text, accent === 'British'), speed: speed * AGAIN[(seed - 1) % AGAIN.length]! } : { speed: speedOf(sid, speed, text) }
+    const how = kind === 'natural' ? { sounds: await soundsOf(text, accent === 'British'), speed: speed * paceOf(sid) * AGAIN[(seed - 1) % AGAIN.length]! } : { speed: speedOf(sid, speed, text) }
     if (stopped.has(id)) throw new Error(STOPPED)
     const { sound, rate } = await ask<{ sound: string; rate: number }>('say', { id, text, lang: 'en', sid, seed, ...how })
     const answer = await fetch(sound)

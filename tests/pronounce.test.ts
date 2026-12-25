@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { gentle, NATURAL } from '../src/shared/natural'
+import { toLines } from '../src/shared/lines'
+import { breathAfter, gentle, NATURAL, NATURAL_CUT, paceOf } from '../src/shared/natural'
 import { gunzipSync } from 'node:zlib'
 import { dictionaryFrom, guesserFrom, Pronouncer, toBritish } from '../src/shared/pronounce'
 import { asSpoken } from '../src/shared/spoken'
@@ -28,7 +29,36 @@ describe('numbers and signs in words', () => {
 
 const words = {
   a: 'A', b: 'bˈi', d: 'dˈi', f: 'ˈɛf', p: 'pˈi', s: 'ˈɛs', t: 'tˈi', u: 'jˈu', the: 'ði', to: 'tu', an: 'æn', and: 'ænd', i: 'ˈI', car: 'kˈɑɹ', apple: 'ˈæpᵊl', go: 'ɡˌO', eat: 'ˈit', book: 'bˈʊk', have: 'hæv', is: 'ɪz',
-  music: 'mjˈuzɪk', new: 'nˈu', he: 'hi', in: 'ɪn', app: 'ˈæp', whats: 'wˌʌts', cat: 'kˈæt', box: 'bˈɑks', stop: 'stˈɑp', want: 'wˈɑnt', wait: 'wˈAt', live: 'lˈIv', stream: 'stɹˈim', india: 'ˈɪndiə', us: 'ʌs', over: 'ˈOvəɹ', it: 'ɪt', show: 'ʃˈO'
+  music: 'mjˈuzɪk', new: 'nˈu', he: 'hi', in: 'ɪn', app: 'ˈæp', whats: 'wˌʌts', cat: 'kˈæt', box: 'bˈɑks', stop: 'stˈɑp', want: 'wˈɑnt', wait: 'wˈAt', live: 'lˈIv', stream: 'stɹˈim', india: 'ˈɪndiə', us: 'ʌs', over: 'ˈOvəɹ', it: 'ɪt', show: 'ʃˈO',
+  she: 'ʃi',
+  there: 'ðɛɹ',
+  here: 'hˈɪɹ',
+  nine: 'nˈIn',
+  did: 'dˈɪd',
+  not: 'nˌɑt',
+  of: 'ʌv',
+  read: 'ɹˈid',
+  letter: 'lˈɛɾəɹ',
+  our: 'ˌWəɹ',
+  friends: 'fɹˈɛndz',
+  close: 'klˈOs',
+  door: 'dˈɔɹ',
+  plan: 'plˈæn',
+  deep: 'dˈip',
+  voice: 'vˈYs',
+  then: 'ðˈɛn',
+  went: 'wˈɛnt',
+  shop: 'ʃˈɑp',
+  better: 'bˈɛɾəɹ',
+  buttons: 'bˈʌtnz',
+  two: 'tˈu',
+  thirds: 'θˈɜɹdz',
+  well: 'wˈɛl',
+  worn: 'wˈɔɹn',
+  lives: 'lˈIvz',
+  button: 'bˈʌʔn',
+  third: 'θˈɜɹd',
+  use: 'jˈuz'
 }
 const bytes = readFileSync(resolve(__dirname, '../src/shared/letters.bin'))
 const guess = guesserFrom(new Uint8Array(bytes).buffer)
@@ -99,6 +129,55 @@ describe('in British English', () => {
     expect(toBritish('kˈɑɹtəɹ', 'karter')).toBe('kˈɑːtə')
     expect(toBritish('mˈɛɹi', 'mery')).toBe('mˈɛɹi')
     for (const word of ['Priyanka', 'Zomato', 'Flipkart', 'Swiggy', 'Nikesh']) expect(london.say(word)).not.toMatch(/[Oæɾᵻ]|ɹ(?![ˈˌ]?[aiuɑɒɔəɛɜɪʊʌAIQWY])/)
+  })
+})
+
+describe('words with two pronunciations', () => {
+  const said = (text: string): string => voice.say(text)
+
+  it('knows the verb from the noun', () => {
+    expect(said('She lived there. He lives here. Nine lives.')).toBe('ʃˌi lˈɪvd ðˈɛɹ. hˌi lˈɪvz hˈɪɹ. nˈIn lˈIvz.')
+    expect(said('He did not use it. The use of it.')).toBe('hˌi dˈɪd nˌɑt jˈuz ɪt. ðə jˈus ʌv ɪt.')
+    expect(said('He read the letter. Did he read it?')).toBe('hˌi ɹˈɛd ðə lˈɛɾəɹ. dˈɪd hi ɹˈid ɪt?')
+    expect(said('Our close friends. Close the door.')).toBe('ˌWəɹ klˈOs fɹˈɛndz. klˈOz ðə dˈɔɹ.')
+    expect(said('An elaborate plan.')).toContain('əlˈæbəɹət')
+    expect(said('A deep bass voice.')).toContain('bˈAs')
+  })
+
+  it('has a soft t in "waited", and "to a" as people say it', () => {
+    expect(said('He waited, then went to a shop.')).toBe('hˌi wˈAɾᵻd, ðˈɛn wˈɛnt tə ɐ ʃˈɑp.')
+  })
+
+  it('writes both kinds of t as the model learned them', () => {
+    expect(voice.inPieces('Better buttons')).toEqual(['bˈɛTəɹ bˈʌtnz'])
+  })
+
+  it('puts the weight on the longer half of a double word', () => {
+    expect(said('two-thirds, well-worn')).toBe('tˌuθˈɜɹdz, wˌɛlwˈɔɹn')
+  })
+})
+
+describe('the rhythm of a reader', () => {
+  const story = Array.from({ length: 12 }, (_, i) => `This is the sentence with number ${i}, and it goes on for a while.`).join(' ')
+
+  it('starts with a short line and goes on with longer ones', () => {
+    const sizes = toLines(story, NATURAL_CUT).map((line) => line.text.length)
+    expect(sizes[0]).toBeLessThan(100)
+    expect(Math.min(...sizes.slice(2, -1))).toBeGreaterThanOrEqual(NATURAL_CUT.least)
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(NATURAL_CUT.most)
+    expect(toLines(story, NATURAL_CUT).map((line) => line.text).join(' ')).toBe(story)
+  })
+
+  it('takes a deeper breath after more words, and none that a direction forbids', () => {
+    expect(breathAfter('Short.', 0.4)).toBeLessThan(breathAfter('x'.repeat(250), 0.4))
+    expect(breathAfter('x'.repeat(250), 0.15)).toBe(0.15)
+  })
+
+  it('slows down only the voices that hurry', () => {
+    for (const { sid } of NATURAL) {
+      expect(paceOf(sid!)).toBeGreaterThanOrEqual(0.85)
+      expect(paceOf(sid!)).toBeLessThanOrEqual(1)
+    }
   })
 })
 
