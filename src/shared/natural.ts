@@ -13,9 +13,13 @@ export const NATURAL: Voice[] = [
   voice('Orion', 19, 'Strong man'),
   voice('Daphne', 2, 'Lively woman'),
   voice('Helios', 16, 'Calm man'),
+  // These two keep the names that people know them by.
+  voice('Sara', 9, 'Clear, friendly woman'),
+  voice('Sky', 10, 'Low, easy woman'),
   voice('Selene', 6, 'Soft, close woman'),
   voice('Kronos', 17, 'Deepest man'),
   voice('Hektor', 14, 'Bright man'),
+  voice('Jason', 18, 'Lively man'),
   voice('Athena', 21, 'Assured woman', 'British'),
   voice('Castor', 26, 'Clear man', 'British'),
   voice('Phoebe', 22, 'Bright woman', 'British'),
@@ -27,7 +31,7 @@ export const NATURAL: Voice[] = [
  * Some of them hurry. This brings each one to the pace of a person who reads
  * aloud, about 5.7 syllables a second. Measured with the same story.
  */
-const HURRY: Record<number, number> = { 3: 0.96, 19: 0.97, 17: 0.85, 21: 0.9, 22: 0.9, 25: 0.85 }
+const HURRY: Record<number, number> = { 3: 0.96, 9: 0.95, 10: 0.82, 19: 0.97, 17: 0.85, 21: 0.9, 22: 0.9, 25: 0.85 }
 export const paceOf = (sid: number): number => HURRY[sid] ?? 1
 
 /** They need a few sentences at a time for a melody that goes on. The first line is short, so that it starts soon. */

@@ -175,7 +175,7 @@ describe('the rhythm of a reader', () => {
 
   it('slows down only the voices that hurry', () => {
     for (const { sid } of NATURAL) {
-      expect(paceOf(sid!)).toBeGreaterThanOrEqual(0.85)
+      expect(paceOf(sid!)).toBeGreaterThanOrEqual(0.8)
       expect(paceOf(sid!)).toBeLessThanOrEqual(1)
     }
   })

@@ -444,7 +444,7 @@ function showNatural(): void {
   if (!phone.has('natural')) {
     const little = phone.memory() < 5.5 ? ' Your phone has little memory for them, so they may be slow or not work.' : ''
     natural.append(
-      make('p', `Twelve bigger voices that sound more like a person, seven with an American accent and five with a British one. They speak on the phone itself, without the internet and without a limit. To fetch once: 350 MB, best over Wi-Fi.${little}`, 'lead'),
+      make('p', `Fifteen bigger voices that sound more like a person, ten with an American accent and five with a British one. They speak on the phone itself, without the internet and without a limit. To fetch once: 350 MB, best over Wi-Fi.${little}`, 'lead'),
       ...getter('natural', 'Get them', () => {
         showNatural()
         void state.voicesChanged(NATURAL[0]!.id)
