@@ -12,6 +12,7 @@ import com.k2fsa.sherpa.onnx.OfflineStream;
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineTts;
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
+import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig;
 import java.io.ByteArrayOutputStream;
@@ -64,6 +65,8 @@ final class Engine {
     private final Models models;
     private final Set<String> stopped = ConcurrentHashMap.newKeySet();
     private OfflineTts speaker;
+    /** Which of the two speaking models that is. */
+    private String speaking = "";
     private OfflineRecognizer ear;
 
     private Engine(Context context) {
@@ -134,12 +137,57 @@ final class Engine {
         return out.array();
     }
 
-    private OfflineTts speaker() {
-        if (speaker != null) return speaker;
-        if (!models.has(Models.VOICES)) throw new IllegalStateException("The voices are not here yet.");
-        // A phone does not have the memory for both.
+    /** One more natural voice, 0.4 of Kronos and 0.6 of Hektor, in the place of number 19. See src/shared/natural.ts. */
+    private File withOrion(File original) {
+        try {
+            byte[] all = Files.readAllBytes(original.toPath());
+            mix(all, 510 * 256, 19, 17, 0.4f, 14, 0.6f);
+            File file = new File(context.getCacheDir(), "natural.bin");
+            Files.write(file.toPath(), all);
+            return file;
+        } catch (IOException error) {
+            throw new IllegalStateException("I cannot read the voices.", error);
+        }
+    }
+
+    static void mix(byte[] all, int size, int into, int first, float some, int second, float rest) {
+        ByteBuffer voices = ByteBuffer.wrap(all).order(ByteOrder.LITTLE_ENDIAN);
+        for (int i = 0; i < size; i++) {
+            voices.putFloat((into * size + i) * 4, some * voices.getFloat((first * size + i) * 4) + rest * voices.getFloat((second * size + i) * 4));
+        }
+    }
+
+    private OfflineTts speaker(String which) {
+        if (speaker != null && speaking.equals(which)) return speaker;
+        if (!models.has(which)) throw new IllegalStateException("The voices are not here yet.");
+        // A phone does not have the memory for two.
+        forgetSpeaker();
         forgetEar();
-        File folder = models.folder(Models.VOICES);
+        File folder = models.folder(which);
+        OfflineTtsModelConfig model = new OfflineTtsModelConfig();
+        if (Models.NATURAL.equals(which)) model.setKokoro(natural(folder));
+        else model.setSupertonic(house(folder));
+        model.setNumThreads(THREADS);
+        model.setProvider("cpu");
+        model.setDebug(false);
+        OfflineTtsConfig config = new OfflineTtsConfig();
+        config.setModel(model);
+        config.setMaxNumSentences(1);
+        speaker = new OfflineTts(null, config);
+        speaking = which;
+        return speaker;
+    }
+
+    private OfflineTtsKokoroModelConfig natural(File folder) {
+        OfflineTtsKokoroModelConfig files = new OfflineTtsKokoroModelConfig();
+        files.setModel(at(folder, "model.onnx"));
+        files.setVoices(withOrion(new File(folder, "voices.bin")).getPath());
+        files.setTokens(at(folder, "tokens.txt"));
+        files.setLexicon(at(folder, "lexicon-us-en.txt"));
+        return files;
+    }
+
+    private OfflineTtsSupertonicModelConfig house(File folder) {
         OfflineTtsSupertonicModelConfig files = new OfflineTtsSupertonicModelConfig();
         files.setDurationPredictor(at(folder, "duration_predictor.int8.onnx"));
         files.setTextEncoder(at(folder, "text_encoder.int8.onnx"));
@@ -148,16 +196,7 @@ final class Engine {
         files.setTtsJson(at(folder, "tts.json"));
         files.setUnicodeIndexer(at(folder, "unicode_indexer.bin"));
         files.setVoiceStyle(voices(new File(folder, "voice.bin")).getPath());
-        OfflineTtsModelConfig model = new OfflineTtsModelConfig();
-        model.setSupertonic(files);
-        model.setNumThreads(THREADS);
-        model.setProvider("cpu");
-        model.setDebug(false);
-        OfflineTtsConfig config = new OfflineTtsConfig();
-        config.setModel(model);
-        config.setMaxNumSentences(1);
-        speaker = new OfflineTts(null, config);
-        return speaker;
+        return files;
     }
 
     private OfflineRecognizer ear() {
@@ -187,11 +226,23 @@ final class Engine {
     }
 
     /** Only when nothing else is loaded: a transcript that is under way must not lose its model. */
-    void warm() {
-        if (ear == null) speaker();
+    void warm(String which) {
+        if (ear == null) speaker(which);
     }
 
-    Sound say(String id, String text, String lang, int sid, float speed, int seed) {
+    void drop(String which) throws IOException {
+        if (speaking.equals(which)) forgetSpeaker();
+        models.drop(which);
+    }
+
+    private static int[][] codes(JSONArray sounds) throws JSONException {
+        int[][] codes = new int[sounds.length()][];
+        for (int i = 0; i < codes.length; i++) codes[i] = sounds.getString(i).codePoints().toArray();
+        return codes;
+    }
+
+    /** `sounds`: how the text is said, for the natural voices. Null for the others, which read by themselves. */
+    Sound say(String id, String text, JSONArray sounds, String lang, int sid, float speed, int seed) throws JSONException {
         try {
             if (stopped.contains(id)) throw new IllegalStateException(STOPPED);
             GenerationConfig how = new GenerationConfig();
@@ -199,6 +250,7 @@ final class Engine {
             how.setSpeed(speed);
             how.setNumSteps(8);
             how.setExtra(Map.of("lang", lang, "seed", String.valueOf(seed)));
+            if (sounds != null) how.setPhonemeCodepoints(codes(sounds));
             // The library looks for a method with exactly these types.
             Function1<float[], Integer> goOn = new Function1<float[], Integer>() {
                 @Override
@@ -206,7 +258,7 @@ final class Engine {
                     return stopped.contains(id) ? 0 : 1;
                 }
             };
-            GeneratedAudio made = speaker().generateWithConfigAndCallback(text, how, goOn);
+            GeneratedAudio made = speaker(sounds != null ? Models.NATURAL : Models.VOICES).generateWithConfigAndCallback(text, how, goOn);
             if (stopped.contains(id)) throw new IllegalStateException(STOPPED);
             if (made.getSamples().length == 0) throw new IllegalStateException("The voice made no sound for this line");
             return new Sound(made.getSamples(), made.getSampleRate());

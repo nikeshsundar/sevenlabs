@@ -24,7 +24,7 @@ export function dress(): void {
   document.documentElement.style.setProperty('--voice', tint)
   forgetColors()
   choice.classList.toggle('long', voice.name.length > 9)
-  $('about').textContent = voice.about ? `${voice.about} · over the internet` : `Speaks ${spokenBy(voice.kind).length} languages`
+  $('about').textContent = voice.about ? `${voice.about} · ${voice.kind === 'studio' ? 'over the internet' : 'English'}` : `Speaks ${spokenBy(voice.kind).length} languages`
   if (shown !== `${voice.id} ${voice.name}`) {
     const first = !shown
     shown = `${voice.id} ${voice.name}`

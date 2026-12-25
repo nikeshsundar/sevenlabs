@@ -1,0 +1,92 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { gentle, NATURAL } from '../src/shared/natural'
+import { dictionaryFrom, guesserFrom, Pronouncer } from '../src/shared/pronounce'
+import { asSpoken } from '../src/shared/spoken'
+import { complaintAbout, tagFor } from '../src/shared/tags'
+
+describe('numbers and signs in words', () => {
+  it.each([
+    ['Dr. Smith paid $42.50 on 3 March 2024, at 7:30 p.m.', 'Doctor Smith paid forty-two dollars and fifty cents on March third twenty twenty-four, at seven thirty p.m.'],
+    ['At 6 a.m. we ran. At 6 a.m. We ran. I am 7.', 'At six a.m we ran. At six a.m. We ran. I am seven.'],
+    ['It opens at 9:00 and closes at 17:05.', "It opens at nine o'clock and closes at seventeen oh five."],
+    ['₹1,50,000 or Rs. 500 or $1 or $0.05 or £2 million', 'one lakh fifty thousand rupees or five hundred rupees or one dollar or five cents or two million pounds'],
+    ['about 5-10% of 2,500 km in 30°C', 'about five to ten percent of two thousand five hundred kilometers in thirty degrees Celsius'],
+    ['in 1905, 1984, 2007 and 2024, the 1990s and the 60s', 'in nineteen oh five, nineteen eighty-four, two thousand seven and twenty twenty-four, the nineteen nineties and the sixties'],
+    ['the 1st, 2nd, 3rd, 12th, 20th and 21st', 'the first, second, third, twelfth, twentieth and twenty-first'],
+    ['Chapter IV of World War II', 'Chapter four of World War two'],
+    ['3/4, 24/7, 7/10, 2½', 'three quarters, twenty-four seven, seven out of ten, two and a half'],
+    ['+91 98765 43210', 'plus nine one, nine eight seven six five, four three two one zero'],
+    ['See https://www.example.com/news and mail a.b@example.org!', 'See example dot com slash news and mail a dot b at example dot org!'],
+    ['-5 and 3.14 and 1,000,000 and 007', 'minus five and three point one four and one million and zero zero seven'],
+    ['Tom & Jerry, 4K, B2B', 'Tom and Jerry, four K, B two B'],
+    ['No numbers here, e.g. none.', 'No numbers here, for example none.']
+  ])('%s', (text, words) => expect(asSpoken(text)).toBe(words))
+})
+
+const words = {
+  a: 'A', b: 'bˈi', d: 'dˈi', f: 'ˈɛf', p: 'pˈi', s: 'ˈɛs', t: 'tˈi', u: 'jˈu', the: 'ði', to: 'tu', an: 'æn', and: 'ænd', i: 'ˈI', car: 'kˈɑɹ', apple: 'ˈæpᵊl', go: 'ɡˌO', eat: 'ˈit', book: 'bˈʊk', have: 'hæv', is: 'ɪz',
+  music: 'mjˈuzɪk', new: 'nˈu', he: 'hi', in: 'ɪn', app: 'ˈæp', whats: 'wˌʌts', cat: 'kˈæt', box: 'bˈɑks', stop: 'stˈɑp', want: 'wˈɑnt', wait: 'wˈAt', live: 'lˈIv', stream: 'stɹˈim', india: 'ˈɪndiə', us: 'ʌs', over: 'ˈOvəɹ', it: 'ɪt', show: 'ʃˈO'
+}
+const bytes = readFileSync(resolve(__dirname, '../src/shared/letters.bin'))
+const guess = guesserFrom(new Uint8Array(bytes).buffer)
+const voice = new Pronouncer(dictionaryFrom(Object.entries(words).map(([word, said]) => `${word} ${[...said].join(' ')}`).join('\n')), guess)
+
+describe('how words are said', () => {
+  it('fits the small words to what follows', () => {
+    expect(voice.say('the car, the apple')).toBe('ðə kˈɑɹ, ði ˈæpᵊl')
+    expect(voice.say('to go, to eat, a car')).toBe('tə ɡˌO, tʊ ˈit, ɐ kˈɑɹ')
+  })
+
+  it('tells words apart that are written the same', () => {
+    expect(voice.say('I read the book. I have read it.')).toBe('ˌI ɹˈid ðə bˈʊk. ˌI hæv ɹˈɛd ɪt.')
+    expect(voice.say('to record a new record')).toBe('tə ɹəkˈɔɹd ɐ nˈu ɹˈɛkəɹd')
+    expect(voice.say('He used to live in India.')).toBe('hˌi jˈust tə lˈɪv ɪn ˈɪndiə.')
+    expect(voice.say('The show is live.')).toContain('lˈIv.')
+  })
+
+  it('builds words from what it knows', () => {
+    expect(voice.say('WhatsApp')).toBe('wˈʌtsˌæp')
+    expect(voice.say('PDFs')).toBe('pˌidˌiˈɛfz')
+    expect(voice.say("cats, boxes, stopped, wanted, waiting, the cat's")).toBe('kˈæts, bˈɑksᵻz, stˈɑpt, wˈɑntᵻd, wˈAɾɪŋ, ðə kˈæts')
+    expect(voice.say('The US is it.')).toContain('jˌuˈɛs')
+    expect(voice.say('GIVE IT TO US')).toMatch(/ˈʌs$/)
+  })
+
+  it('guesses the others, and never leaves a word out', () => {
+    expect(voice.say('Nikesh')).toBe('nɪkˈAʃ')
+    expect(guess('anthropic')).toBe('ænθɹˈɑpɪk')
+    expect(guess('zomato')).toBe('zOmˈɑtO')
+    for (const word of ['Priyanka', 'Swiggy', 'Müller', 'xyzzy', 'brrr', "D'Souza", 'q']) expect(voice.say(word)).toMatch(/[a-zA-Zɑ-ʷ]{1}/)
+  })
+
+  it('keeps marks and quotes, and drops what cannot be said', () => {
+    expect(voice.say('"It is over..." he - I — go?!')).toBe('“ˌɪt ɪz ˈOvəɹ…” hi — ˌI — ɡˌO?!')
+    expect(voice.say('* नमस्ते *')).toBe('')
+  })
+
+  it('makes pieces that the model can take, and loses nothing', () => {
+    const text = 'The car is in India, and the cat is in the box. '.repeat(40)
+    const pieces = voice.inPieces(text)
+    expect(pieces.length).toBeGreaterThan(2)
+    expect(pieces.every((one) => one.length <= 440)).toBe(true)
+    expect(pieces.join(' ')).toBe(voice.say(text))
+    expect(voice.inPieces('x'.repeat(10)).length).toBe(1)
+  })
+})
+
+describe('the natural voices', () => {
+  it('have names and places of their own', () => {
+    expect(new Set(NATURAL.map((one) => one.sid)).size).toBe(NATURAL.length)
+    expect(new Set(NATURAL.map((one) => one.id)).size).toBe(NATURAL.length)
+  })
+
+  it('tell that they cannot laugh, and bend less', () => {
+    expect(complaintAbout('[laughs] Yes.', 'natural')).toContain('laughs')
+    expect(complaintAbout('[laughs] Yes.', 'house')).toBe('')
+    const tag = tagFor('excited')
+    if (tag?.kind !== 'mood' || !tag.mood) throw new Error('no mood')
+    expect(gentle(tag.mood)).toMatchObject({ pitch: 1, speed: 1.12 })
+  })
+})

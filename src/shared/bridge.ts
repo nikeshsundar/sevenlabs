@@ -5,13 +5,13 @@ import type { Word } from './words'
 export interface Voice {
   id: string
   name: string
-  /** One of those that come with Calliope, learned from a person, or one that speaks on Google's computers. */
-  kind: 'house' | 'own' | 'studio'
-  /** Its place in the house model. */
+  /** One of those that come with Calliope, learned from a person, one that speaks on Google's computers, or one of the bigger model for phones. */
+  kind: 'house' | 'own' | 'studio' | 'natural'
+  /** Its place in the model. */
   sid?: number
   /** What is said in the sample of an own voice. */
   said?: string
-  /** What a studio voice is like. */
+  /** What a studio voice or a natural one is like. */
   about?: string
 }
 

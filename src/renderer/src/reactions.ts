@@ -14,7 +14,7 @@ const NOTHING: Spoken = { samples: new Float32Array(2400), rate: 24000 }
 
 /** Another seed gives another laugh. */
 export async function reactionOf(voice: Voice | undefined, reaction: Reaction, seed: number): Promise<Spoken> {
-  const takes = Object.keys(FILES).filter((name) => name.startsWith(`./reactions/${voice?.sid}-${reaction}-`)).sort()
+  const takes = Object.keys(FILES).filter((name) => voice?.kind === 'house' && name.startsWith(`./reactions/${voice?.sid}-${reaction}-`)).sort()
   if (!takes.length) return NOTHING
   const url = await FILES[takes[(seed - 1) % takes.length]!]!()
   const bytes = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (letter) => letter.charCodeAt(0))

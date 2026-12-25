@@ -123,7 +123,7 @@ public class Phone {
             switch (what) {
                 case "say":
                     work(call, engine.worker, () -> {
-                        Engine.Sound sound = engine.say(about.getString("id"), about.getString("text"), about.getString("lang"),
+                        Engine.Sound sound = engine.say(about.getString("id"), about.getString("text"), about.optJSONArray("sounds"), about.getString("lang"),
                                 about.getInt("sid"), (float) about.getDouble("speed"), about.getInt("seed"));
                         String path = "/sound/" + last.incrementAndGet();
                         ByteBuffer bytes = ByteBuffer.allocate(sound.samples.length * 4).order(ByteOrder.LITTLE_ENDIAN);
@@ -134,7 +134,7 @@ public class Phone {
                     break;
                 case "warm":
                     work(call, engine.worker, () -> {
-                        engine.warm();
+                        engine.warm(about.getString("models"));
                         return "null";
                     });
                     break;
@@ -148,11 +148,25 @@ public class Phone {
                     work(call, files, () -> {
                         activity.stayAwake(true);
                         try {
-                            models.fetch(about.getString("models"), part -> run("fromPhone.step(" + part + ")"));
+                            String which = about.getString("models");
+                            models.fetch(which, part -> run("fromPhone.step(" + JSONObject.quote(which) + "," + part + ")"));
                         } finally {
                             activity.stayAwake(false);
                         }
                         return "null";
+                    });
+                    break;
+                case "drop":
+                    work(call, engine.worker, () -> {
+                        engine.drop(about.getString("models"));
+                        return "null";
+                    });
+                    break;
+                case "dictionary":
+                    work(call, files, () -> {
+                        String path = "/sound/" + last.incrementAndGet();
+                        sounds.put(path, Files.readAllBytes(new File(models.folder(Models.NATURAL), "lexicon-us-en.txt").toPath()));
+                        return new JSONObject().put("path", path).toString();
                     });
                     break;
                 case "link":

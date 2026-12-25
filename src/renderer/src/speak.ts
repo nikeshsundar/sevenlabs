@@ -3,6 +3,7 @@ import { lookOf } from '../../shared/look'
 import { languageFor, languagesOf, nameOf, spokenBy } from '../../shared/languages'
 import { act } from '../../shared/act'
 import { placesOf, toLines, type Line } from '../../shared/lines'
+import { gentle } from '../../shared/natural'
 import { toTakes } from '../../shared/studio'
 import { complaintAbout, MENU, withoutTags } from '../../shared/tags'
 import { toWav } from '../../shared/wav'
@@ -89,8 +90,11 @@ let resumeAt = 0
 let busy: { key: string; id: string; part: number } | null = null
 
 /** Seconds of work for a second of speech, on this kind of PC. */
-const WORK = { house: 0.4, studio: 0.4, best: 4.2, quick: 2.6 }
-const pacing = (): number => WORK[state.voice?.kind === 'own' ? state.settings.quality : (state.voice?.kind ?? 'house')]
+const WORK = { house: 0.4, natural: 0.8, studio: 0.4, best: 4.2, quick: 2.6 }
+const way = (): keyof typeof WORK => (state.voice?.kind === 'own' ? state.settings.quality : (state.voice?.kind ?? 'house'))
+/** What it really was, here. Phones differ a lot. The first line loads the model as well, and does not count. */
+const worked = new Map<string, number>()
+const pacing = (): number => worked.get(way()) || WORK[way()]
 /** Longer than this nobody wants to wait for a reading without gaps. */
 const PATIENCE_MS = 8000
 /** Until when the start may wait for more lines. Zero: start with the next one. */
@@ -106,8 +110,9 @@ function toParts(): Part[] {
   const { voice, speed, quality } = state.settings
   const own = state.voice?.kind === 'own'
   const studio = state.voice?.kind === 'studio'
+  const natural = state.voice?.kind === 'natural'
   // My own voices say a line again when a word is wrong. Short lines cost less.
-  const all = (studio ? toTakes(text.value) : toLines(text.value, own ? { least: 50, most: 160 } : undefined)).map((line) => {
+  const all = (studio ? toTakes(text.value) : toLines(text.value, own ? { least: 50, most: 160 } : natural ? { least: 60, most: 220 } : undefined)).map((line) => {
     // "[laughs]" is not a word in any language.
     const lang = line.reaction ? state.settings.lang : languageFor(studio ? withoutTags(line.text) : line.text, state.settings.lang)
     const base = JSON.stringify([line.text, lang, voice, speed, own && quality, line.mood, line.reaction])
@@ -133,7 +138,7 @@ function spanOf(line: Line): HTMLElement {
 async function sayLine(id: string, { line, lang, seed }: Part): Promise<Spoken> {
   const { voice, speed, quality } = state.settings
   if (line.reaction) return reactionOf(state.voice, line.reaction, seed)
-  const { mood } = line
+  const mood = line.mood && state.voice?.kind === 'natural' ? gentle(line.mood) : line.mood
   const made = await window.calliope.say({ id, text: line.text, script: line.script, lang, voice, speed: speed * (mood?.speed ?? 1), quality, seed })
   return mood ? { ...made, samples: act(made.samples, made.rate, mood) } : made
 }
@@ -153,8 +158,11 @@ async function work(): Promise<void> {
   const mine = { key: part.key, id: crypto.randomUUID(), part: 0 }
   busy = mine
   paint()
+  const kind = way()
+  const began = performance.now()
   try {
     const made = await sayLine(mine.id, part)
+    if (!part.line.reaction) worked.set(kind, worked.has(kind) ? (performance.now() - began) / 1000 / Math.max(0.5, made.samples.length / made.rate) : 0)
     takes.set(part.key, toTake(made))
     if (made.heard === undefined) doubts.delete(part.key)
     else doubts.set(part.key, made.heard || 'nothing')
@@ -290,7 +298,7 @@ function begin(cursor = text.selectionStart): void {
     return paint()
   }
   failures.clear()
-  strange = loaded ? '' : complaintAbout(text.value, state.voice?.kind === 'studio')
+  strange = loaded ? '' : complaintAbout(text.value, state.voice?.kind)
   listening = true
   // Start with the line the cursor is in, unless it is at the very end.
   now = cursor < text.value.trimEnd().length ? lineAt(cursor) : 0
@@ -508,7 +516,8 @@ function fillVoices(): void {
   }
   const own = group('Your voices', 'own')
   const studio = group('Studio voices', 'studio')
-  voiceSelect.replaceChildren(...[studio, own].filter((one) => one.childElementCount), group('House voices', 'house'))
+  const natural = group('Natural voices', 'natural')
+  voiceSelect.replaceChildren(...[studio, natural, own].filter((one) => one.childElementCount), group('House voices', 'house'))
   voiceSelect.value = state.settings.voice
   fillLanguages()
 }
@@ -656,7 +665,7 @@ export function startSpeak(): void {
     if (phase !== 'playing') paint()
   })
   // The studio voice takes a gigabyte, so it waits until somebody writes.
-  if (state.voice?.kind === 'house') window.calliope.warm()
+  if (state.voice?.kind === 'house' || state.voice?.kind === 'natural') window.calliope.warm()
   new ResizeObserver(paint).observe(score)
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paint)
   paint()

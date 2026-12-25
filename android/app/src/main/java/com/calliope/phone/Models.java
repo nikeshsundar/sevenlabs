@@ -26,6 +26,7 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream;
 final class Models {
     static final String VOICES = "voices";
     static final String EARS = "ears";
+    static final String NATURAL = "natural";
 
     interface Step {
         /** From 0 to 1, and 1 as long as it is unpacked. */
@@ -52,6 +53,9 @@ final class Models {
                     "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427", 128774318L,
                     "duration_predictor.int8.onnx", "text_encoder.int8.onnx", "vector_estimator.int8.onnx", "vocoder.int8.onnx",
                     "tts.json", "unicode_indexer.bin", "voice.bin", "LICENSE"),
+            NATURAL, new Pack("tts-models/kokoro-multi-lang-v1_0.tar.bz2",
+                    "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4", 349886476L,
+                    "model.onnx", "voices.bin", "tokens.txt", "lexicon-us-en.txt", "LICENSE"),
             EARS, new Pack("asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
                     "daf34ca320386195087cf4a8fe1080b50cc3da2a5648a6a06291f69be5ca18e8", 488343609L,
                     "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"));
@@ -158,6 +162,15 @@ final class Models {
             }
         }
         if (!missing.isEmpty()) throw new IOException("The file arrived without " + missing);
+    }
+
+    /** Gives the room back. It loses its name first, so that half of it never counts as complete. */
+    void drop(String which) throws IOException {
+        if (!has(which)) return;
+        File old = new File(root, which + ".old");
+        clear(old);
+        if (!folder(which).renameTo(old)) throw new IOException("I cannot delete this.");
+        clear(old);
     }
 
     private static void clear(File folder) {

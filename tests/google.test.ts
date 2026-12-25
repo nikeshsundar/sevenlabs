@@ -56,8 +56,8 @@ describe('a script for the studio', () => {
   })
 
   it('complains only about what a studio voice cannot do', () => {
-    expect(complaintAbout('[as if telling a secret] Yes. [gasps]', true)).toBe('')
-    expect(complaintAbout('[yawns] Yes.', true)).toContain('yawns')
+    expect(complaintAbout('[as if telling a secret] Yes. [gasps]', 'studio')).toBe('')
+    expect(complaintAbout('[yawns] Yes.', 'studio')).toContain('yawns')
     expect(complaintAbout('[as if telling a secret] Yes.')).not.toBe('')
   })
 })

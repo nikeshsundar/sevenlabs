@@ -9,6 +9,8 @@ import { EAR_RATE } from '../../shared/ear'
 import { finish, HOUSE, speedOf } from '../../shared/house'
 import { listenToAll } from '../../shared/listen'
 import { merge, settingsFrom } from '../../shared/settings'
+import { NATURAL } from '../../shared/natural'
+import { dictionaryFrom, guesserFrom, Pronouncer } from '../../shared/pronounce'
 import { answerOf, MODELS, questionFor, simpler, STUDIO, toTakes } from '../../shared/studio'
 import { trim } from '../../shared/trim'
 import { fromWav, toWav } from '../../shared/wav'
@@ -19,7 +21,7 @@ import { bringFiles, bringLink, bringPictures, bringText, startLibrary } from '.
 import { show, state } from './state'
 import { transcribe } from './transcribe'
 
-type Models = 'voices' | 'ears'
+type Models = 'voices' | 'ears' | 'natural'
 
 /** What Phone.java offers. Only text and numbers can cross. */
 interface Phone {
@@ -47,7 +49,7 @@ type Sent = { kind: 'text'; text: string; title: string; selected: boolean } | {
 declare global {
   interface Window {
     phone: Phone
-    fromPhone: { answer(call: number, answer: unknown, problem?: string): void; step(part: number): void; back(): boolean; hush(): void; press(what: string): void; sent(): void }
+    fromPhone: { answer(call: number, answer: unknown, problem?: string): void; step(models: Models, part: number): void; back(): boolean; hush(): void; press(what: string): void; sent(): void }
   }
 }
 
@@ -57,7 +59,7 @@ const { phone } = window
 
 const waiting = new Map<number, { done: (answer: never) => void; failed: (error: Error) => void }>()
 let last = 0
-let onStep: ((part: number) => void) | undefined
+const onStep = new Map<Models, (part: number) => void>()
 
 function ask<T>(what: string, about: object = {}): Promise<T> {
   const call = ++last
@@ -74,7 +76,7 @@ window.fromPhone = {
     if (problem === undefined) one?.done(answer as never)
     else one?.failed(new Error(problem))
   },
-  step: (part) => onStep?.(part),
+  step: (models, part) => onStep.get(models)?.(part),
   /** The back button. False: there is nothing to go back to. */
   back() {
     if ($('speak').hidden) document.querySelector<HTMLElement>('nav [data-page=speak]')!.click()
@@ -187,6 +189,29 @@ async function keep(shelf: Cache, place: string, sound: SoundData): Promise<void
   for (const old of all.slice(0, Math.max(0, all.length - MOST_KEPT))) await shelf.delete(old)
 }
 
+// ---- The natural voices -----------------------------------------------------------
+
+/** Knows how words are said. It takes a moment to load, and nobody needs it before the first line. */
+let pronouncer: Promise<Pronouncer> | undefined
+
+async function learnWords(): Promise<Pronouncer> {
+  const { path } = await ask<{ path: string }>('dictionary')
+  const [words, letters] = await Promise.all([fetch(path).then((one) => one.text()), fetch('./letters.bin').then((one) => one.arrayBuffer())])
+  return new Pronouncer(dictionaryFrom(words), guesserFrom(letters))
+}
+
+/** This model reads the same words always in the same way, except at another pace. */
+const AGAIN = [1, 0.94, 1.06, 0.9]
+
+async function soundsOf(text: string): Promise<string[]> {
+  pronouncer ??= learnWords()
+  // After a failure, the next line tries again.
+  pronouncer.catch(() => (pronouncer = undefined))
+  const sounds = (await pronouncer).inPieces(text)
+  if (!sounds.length) throw new Error('There is nothing in this line that this voice can read.')
+  return sounds
+}
+
 const notHere = (): Promise<never> => Promise.reject(new Error('This works only on a computer.'))
 
 const bridge: Bridge = {
@@ -196,18 +221,24 @@ const bridge: Bridge = {
     localStorage.setItem(KEPT, JSON.stringify(settings))
     return { hotkeyWorks: true }
   },
-  voices: async () => (phone.has('studio') ? [...STUDIO, ...HOUSE] : HOUSE),
+  voices: async () => [...(phone.has('studio') ? STUDIO : []), ...(phone.has('natural') ? NATURAL : []), ...HOUSE],
   async say(wish) {
     const { id, text, lang, voice, speed, seed } = wish
     if (STUDIO.some((one) => one.id === voice)) return sayInStudio(wish)
-    const sid = HOUSE.find((one) => one.id === voice)?.sid
+    const { sid, kind } = [...HOUSE, ...NATURAL].find((one) => one.id === voice) ?? {}
     if (sid === undefined) throw new Error('This voice is gone')
-    const { sound, rate } = await ask<{ sound: string; rate: number }>('say', { id, text, lang, sid, speed: speedOf(sid, speed, text), seed })
+    const how = kind === 'natural' ? { sounds: await soundsOf(text), speed: speed * AGAIN[(seed - 1) % AGAIN.length]! } : { speed: speedOf(sid, speed, text) }
+    if (stopped.has(id)) throw new Error(STOPPED)
+    const { sound, rate } = await ask<{ sound: string; rate: number }>('say', { id, text, lang, sid, seed, ...how })
     const answer = await fetch(sound)
     if (!answer.ok) throw new Error('The sound got lost. Please try again.')
-    return finish(sid, { samples: trim(new Float32Array(await answer.arrayBuffer()), rate), rate })
+    const made = { samples: trim(new Float32Array(await answer.arrayBuffer()), rate), rate }
+    return kind === 'natural' ? made : finish(sid, made)
   },
-  warm: () => void (phone.has('voices') && state.voice?.kind !== 'studio' && ask('warm').catch(() => {})),
+  warm() {
+    const models = state.voice?.kind === 'natural' ? 'natural' : 'voices'
+    if (phone.has(models) && state.voice?.kind !== 'studio') ask('warm', { models }).catch(() => {})
+  },
   stop(id) {
     stopped.add(id)
     phone.stop(id)
@@ -265,9 +296,8 @@ player.changed = (on) => {
 
 // ---- Getting the models ---------------------------------------------------------------
 
-/** Covers a page until its models are there. */
-function gate(over: HTMLElement, which: Models, title: string, text: string, press: string, ready: () => void): void {
-  const cover = make('div', '', 'gate')
+/** A button that fetches models, with what shows how far it is. */
+function getter(which: Models, press: string, ready: () => void): HTMLElement[] {
   const status = make('p', '', 'status')
   status.ariaLive = 'polite'
   const progress = make('progress')
@@ -278,13 +308,12 @@ function gate(over: HTMLElement, which: Models, title: string, text: string, pre
     progress.hidden = false
     progress.value = 0
     status.textContent = 'Starting…'
-    onStep = (part) => {
+    onStep.set(which, (part) => {
       progress.value = part
-      status.textContent = part < 1 ? `${Math.floor(part * 100)}%. Please leave the app open.` : 'Unpacking. This takes a moment.'
-    }
+      status.textContent = part < 1 ? `${Math.floor(part * 100)}%. Please leave the app open.` : which === 'natural' ? 'Unpacking. This can take a few minutes. Please leave the app open.' : 'Unpacking. This takes a moment.'
+    })
     try {
       await ask('fetch', { models: which })
-      cover.remove()
       ready()
     } catch (error) {
       status.textContent = why(error)
@@ -292,10 +321,20 @@ function gate(over: HTMLElement, which: Models, title: string, text: string, pre
       get.disabled = false
       progress.hidden = true
     }
-    onStep = undefined
+    onStep.delete(which)
   })
   get.className = 'main'
-  cover.append(make('h1', title), make('p', text, 'lead'), get, progress, status)
+  return [get, progress, status]
+}
+
+/** Covers a page until its models are there. */
+function gate(over: HTMLElement, which: Models, title: string, text: string, press: string, ready: () => void): void {
+  const cover = make('div', '', 'gate')
+  const parts = getter(which, press, () => {
+    cover.remove()
+    ready()
+  })
+  cover.append(make('h1', title), make('p', text, 'lead'), ...parts)
   over.append(cover)
 }
 
@@ -331,7 +370,8 @@ if (!phone.has('ears')) {
 const studio = make('div', '', 'studio')
 const shelfOfVoices = make('ul', '', 'voices')
 shelfOfVoices.id = 'studio'
-$('own').before(studio, make('h2', 'On your phone'), make('p', 'Free without end, and without the internet.', 'lead'))
+const natural = make('div', '', 'studio')
+$('own').before(studio, natural, make('h2', 'House voices'), make('p', 'Small and quick, in 31 languages, without the internet.', 'lead'))
 
 function showStudio(): void {
   const news = make('p', '', 'status')
@@ -392,6 +432,46 @@ function showStudio(): void {
   )
 }
 showStudio()
+
+// ---- Fetching the natural voices -------------------------------------------------------------
+
+function showNatural(): void {
+  natural.replaceChildren(make('h2', 'Natural voices'))
+  if (!phone.has('natural')) {
+    const little = phone.memory() < 5.5 ? ' Your phone has little memory for them, so they may be slow or not work.' : ''
+    natural.append(
+      make('p', `Seven bigger voices that sound more like a person. English only. They speak on the phone itself, without the internet and without a limit. To fetch once: 350 MB, best over Wi-Fi.${little}`, 'lead'),
+      ...getter('natural', 'Get them', () => {
+        showNatural()
+        void state.voicesChanged(NATURAL[0]!.id)
+      })
+    )
+    return
+  }
+  const list = make('ul', '', 'voices')
+  list.id = 'natural'
+  let sure = false
+  const drop = button('Delete them', async () => {
+    if (!sure) {
+      sure = true
+      drop.textContent = 'Delete and free 360 MB'
+      drop.classList.add('danger')
+      return
+    }
+    drop.disabled = true
+    await ask('drop', { models: 'natural' })
+    pronouncer = undefined
+    showNatural()
+    await state.voicesChanged()
+  })
+  drop.onblur = () => {
+    sure = false
+    drop.textContent = 'Delete them'
+    drop.classList.remove('danger')
+  }
+  natural.append(make('p', 'They sound more like a person, and speak English on the phone itself. They need more time than the house voices.', 'lead'), list, drop)
+}
+showNatural()
 
 // ---- Recording --------------------------------------------------------------------------
 

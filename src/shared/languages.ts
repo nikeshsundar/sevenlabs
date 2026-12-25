@@ -17,7 +17,7 @@ export function nameOf(code: string): string {
 }
 
 /** What a voice can speak. One of your own speaks all of them. */
-export const spokenBy = (kind?: Voice['kind']): string[] => (kind === 'house' ? HOUSE_LANGUAGES : kind === 'studio' ? STUDIO_LANGUAGES : Object.keys(known))
+export const spokenBy = (kind?: Voice['kind']): string[] => (kind === 'house' ? HOUSE_LANGUAGES : kind === 'studio' ? STUDIO_LANGUAGES : kind === 'natural' ? ['en'] : Object.keys(known))
 
 /** All languages a voice can speak: the common ones first, then by name. */
 export function languagesOf(kind?: Voice['kind']): { first: string[]; rest: string[] } {

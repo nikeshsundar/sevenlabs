@@ -1,3 +1,5 @@
+import type { Voice } from './bridge'
+
 /**
  * Directions for the voice, written in the text: [excited], [laughs], [pause].
  *
@@ -163,11 +165,13 @@ export function stretchesOf(paragraph: string): { before: number; stretches: Str
 /** Looks like something for the voice. Numbers and [sic] are something else. */
 export const isDirection = (inside: string): boolean => /^[a-z][a-z ,']+$/.test(inside) && !/^(?:sic|ibid|note|edit|citation needed)$/.test(inside)
 
-/** What to tell the person about directions that will not work. A studio voice understands any words. */
-export function complaintAbout(text: string, studio = false): string {
+/** What to tell the person about directions that will not work. A studio voice understands any words, and a natural one cannot laugh. */
+export function complaintAbout(text: string, kind?: Voice['kind']): string {
+  const studio = kind === 'studio'
   for (const [, inside] of text.matchAll(BRACKETS)) {
     const tag = inside!.trim()
-    if (CANNOT.has(tag.toLowerCase()) && !(studio && /^gasp/i.test(tag))) return `These voices cannot do [${tag}]. There is a short silence instead.`
+    const reaction = kind === 'natural' && tagFor(tag)?.kind === 'reaction'
+    if (reaction || (CANNOT.has(tag.toLowerCase()) && !(studio && /^gasp/i.test(tag)))) return `These voices cannot do [${tag}]. There is a short silence instead.`
     if (!studio && isDirection(tag) && !tagFor(tag)) {
       return `I do not know [${tag}], so I read it aloud. The list is under Feelings.`
     }

@@ -291,7 +291,7 @@ function list(): void {
   $('own').hidden = !own.length
   $('own').replaceChildren(...own.map(item))
   // Only the phone has a place for them.
-  document.getElementById('studio')?.replaceChildren(...state.voices.filter((one) => one.kind === 'studio').map(item))
+  for (const kind of ['studio', 'natural']) document.getElementById(kind)?.replaceChildren(...state.voices.filter((one) => one.kind === kind).map(item))
   $('house').replaceChildren(...state.voices.filter((one) => one.kind === 'house').map(item))
 }
 
