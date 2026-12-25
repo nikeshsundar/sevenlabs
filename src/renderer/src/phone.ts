@@ -7,6 +7,7 @@ import './phone.css'
 import { STOPPED, type Bridge, type SoundData, type Wish } from '../../shared/bridge'
 import { EAR_RATE } from '../../shared/ear'
 import { finish, HOUSE, speedOf } from '../../shared/house'
+import { onlyEnglish } from '../../shared/languages'
 import { listenToAll } from '../../shared/listen'
 import { merge, settingsFrom } from '../../shared/settings'
 import { NATURAL } from '../../shared/natural'
@@ -117,7 +118,8 @@ async function decode(samples: Float32Array): Promise<Heard> {
 const KEPT = 'settings'
 let settings = settingsFrom(localStorage.getItem(KEPT) ?? '')
 // The other listening models need more memory than a phone has.
-settings = { ...settings, ear: 'europe' }
+settings = { ...settings, ear: 'europe', lang: settings.lang === 'en-GB' ? 'en-GB' : 'en' }
+onlyEnglish()
 
 const stopped = new Set<string>()
 let step: Parameters<Bridge['onStep']>[0] = () => {}
@@ -192,22 +194,24 @@ async function keep(shelf: Cache, place: string, sound: SoundData): Promise<void
 // ---- The natural voices -----------------------------------------------------------
 
 /** Knows how words are said. It takes a moment to load, and nobody needs it before the first line. */
-let pronouncer: Promise<Pronouncer> | undefined
+const pronouncers = new Map<boolean, Promise<Pronouncer>>()
 
-async function learnWords(): Promise<Pronouncer> {
-  const { path } = await ask<{ path: string }>('dictionary')
+async function learnWords(british: boolean): Promise<Pronouncer> {
+  // The American words came with the voices, the British ones with the app.
+  const path = british ? './british.txt' : (await ask<{ path: string }>('dictionary')).path
   const [words, letters] = await Promise.all([fetch(path).then((one) => one.text()), fetch('./letters.bin').then((one) => one.arrayBuffer())])
-  return new Pronouncer(dictionaryFrom(words), guesserFrom(letters))
+  return new Pronouncer(dictionaryFrom(words), guesserFrom(letters), british)
 }
 
 /** This model reads the same words always in the same way, except at another pace. */
 const AGAIN = [1, 0.94, 1.06, 0.9]
 
-async function soundsOf(text: string): Promise<string[]> {
-  pronouncer ??= learnWords()
+async function soundsOf(text: string, british: boolean): Promise<string[]> {
+  const one = pronouncers.get(british) ?? learnWords(british)
+  pronouncers.set(british, one)
   // After a failure, the next line tries again.
-  pronouncer.catch(() => (pronouncer = undefined))
-  const sounds = (await pronouncer).inPieces(text)
+  one.catch(() => pronouncers.delete(british))
+  const sounds = (await one).inPieces(text)
   if (!sounds.length) throw new Error('There is nothing in this line that this voice can read.')
   return sounds
 }
@@ -223,13 +227,13 @@ const bridge: Bridge = {
   },
   voices: async () => [...(phone.has('studio') ? STUDIO : []), ...(phone.has('natural') ? NATURAL : []), ...HOUSE],
   async say(wish) {
-    const { id, text, lang, voice, speed, seed } = wish
+    const { id, text, voice, speed, seed } = wish
     if (STUDIO.some((one) => one.id === voice)) return sayInStudio(wish)
-    const { sid, kind } = [...HOUSE, ...NATURAL].find((one) => one.id === voice) ?? {}
+    const { sid, kind, accent } = [...HOUSE, ...NATURAL].find((one) => one.id === voice) ?? {}
     if (sid === undefined) throw new Error('This voice is gone')
-    const how = kind === 'natural' ? { sounds: await soundsOf(text), speed: speed * AGAIN[(seed - 1) % AGAIN.length]! } : { speed: speedOf(sid, speed, text) }
+    const how = kind === 'natural' ? { sounds: await soundsOf(text, accent === 'British'), speed: speed * AGAIN[(seed - 1) % AGAIN.length]! } : { speed: speedOf(sid, speed, text) }
     if (stopped.has(id)) throw new Error(STOPPED)
-    const { sound, rate } = await ask<{ sound: string; rate: number }>('say', { id, text, lang, sid, seed, ...how })
+    const { sound, rate } = await ask<{ sound: string; rate: number }>('say', { id, text, lang: 'en', sid, seed, ...how })
     const answer = await fetch(sound)
     if (!answer.ok) throw new Error('The sound got lost. Please try again.')
     const made = { samples: trim(new Float32Array(await answer.arrayBuffer()), rate), rate }
@@ -371,7 +375,7 @@ const studio = make('div', '', 'studio')
 const shelfOfVoices = make('ul', '', 'voices')
 shelfOfVoices.id = 'studio'
 const natural = make('div', '', 'studio')
-$('own').before(studio, natural, make('h2', 'House voices'), make('p', 'Small and quick, in 31 languages, without the internet.', 'lead'))
+$('own').before(studio, natural, make('h2', 'House voices'), make('p', 'Small and quick, without the internet.', 'lead'))
 
 function showStudio(): void {
   const news = make('p', '', 'status')
@@ -385,7 +389,7 @@ function showStudio(): void {
       await state.voicesChanged()
     })
     studio.append(
-      make('p', 'They laugh, whisper and follow any direction, like [as if telling a secret]. They need the internet, and Google gets the text that they read.', 'lead'),
+      make('p', 'They laugh, whisper and follow any direction, like [as if telling a secret], with an American or a British accent. They need the internet, and Google gets the text that they read.', 'lead'),
       shelfOfVoices,
       off
     )
@@ -440,7 +444,7 @@ function showNatural(): void {
   if (!phone.has('natural')) {
     const little = phone.memory() < 5.5 ? ' Your phone has little memory for them, so they may be slow or not work.' : ''
     natural.append(
-      make('p', `Seven bigger voices that sound more like a person. English only. They speak on the phone itself, without the internet and without a limit. To fetch once: 350 MB, best over Wi-Fi.${little}`, 'lead'),
+      make('p', `Twelve bigger voices that sound more like a person, seven with an American accent and five with a British one. They speak on the phone itself, without the internet and without a limit. To fetch once: 350 MB, best over Wi-Fi.${little}`, 'lead'),
       ...getter('natural', 'Get them', () => {
         showNatural()
         void state.voicesChanged(NATURAL[0]!.id)
@@ -448,8 +452,7 @@ function showNatural(): void {
     )
     return
   }
-  const list = make('ul', '', 'voices')
-  list.id = 'natural'
+  const lists = ['American', 'British'].flatMap((accent) => [make('h3', `${accent} accent`), Object.assign(make('ul', '', 'voices'), { id: accent })])
   let sure = false
   const drop = button('Delete them', async () => {
     if (!sure) {
@@ -460,7 +463,7 @@ function showNatural(): void {
     }
     drop.disabled = true
     await ask('drop', { models: 'natural' })
-    pronouncer = undefined
+    pronouncers.clear()
     showNatural()
     await state.voicesChanged()
   })
@@ -469,7 +472,7 @@ function showNatural(): void {
     drop.textContent = 'Delete them'
     drop.classList.remove('danger')
   }
-  natural.append(make('p', 'They sound more like a person, and speak English on the phone itself. They need more time than the house voices.', 'lead'), list, drop)
+  natural.append(make('p', 'They sound more like a person, and speak on the phone itself. They need more time than the house voices.', 'lead'), ...lists, drop)
 }
 showNatural()
 

@@ -11,17 +11,25 @@ const FIRST = 'en hi ta te ml kn bn mr gu pa ur es fr de it pt ru ar ja ko zh'.s
 const common = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' })
 const known = names as Record<string, string>
 
+/** What the app for phones offers in the place of languages. */
+const ACCENTS: Record<string, string> = { en: 'American accent', 'en-GB': 'British accent' }
+let english = false
+/** From now on there is only English, in two accents. */
+export const onlyEnglish = (): void => void (english = true)
+
 export function nameOf(code: string): string {
+  if (english && ACCENTS[code]) return ACCENTS[code]
   const name = common.of(code) ?? known[code] ?? code
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
 /** What a voice can speak. One of your own speaks all of them. */
-export const spokenBy = (kind?: Voice['kind']): string[] => (kind === 'house' ? HOUSE_LANGUAGES : kind === 'studio' ? STUDIO_LANGUAGES : kind === 'natural' ? ['en'] : Object.keys(known))
+export const spokenBy = (kind?: Voice['kind']): string[] => (english ? Object.keys(ACCENTS) : kind === 'house' ? HOUSE_LANGUAGES : kind === 'studio' ? STUDIO_LANGUAGES : kind === 'natural' ? ['en'] : Object.keys(known))
 
 /** All languages a voice can speak: the common ones first, then by name. */
 export function languagesOf(kind?: Voice['kind']): { first: string[]; rest: string[] } {
   const all = spokenBy(kind)
+  if (english) return { first: all, rest: [] }
   const first = FIRST.filter((code) => all.includes(code))
   const rest = all.filter((code) => !first.includes(code)).sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
   return { first, rest }

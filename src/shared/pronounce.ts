@@ -11,8 +11,10 @@ import variants from './variants.json'
  */
 
 type Variants = Partial<Record<'else' | 'verb' | 'noun' | 'past' | 'end', string>>
-const VARIANTS = variants.words as Record<string, Variants>
-const CAPITALS = variants.capitals as Record<string, string>
+interface Special {
+  words: Record<string, Variants>
+  capitals: Record<string, string>
+}
 
 const VOWELS = 'AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻɐ'
 const SOUNDS = /[AIOQWYaiuæɑɒɔəɛɜɪʊʌᵻɐbdfhjklmnpstvwzðŋɡɹɾʃʒʤʧθ]/
@@ -114,6 +116,28 @@ const NAMES: Record<string, string> = {
   mahesh: 'məhˈAʃ', nikesh: 'nɪkˈAʃ', rajesh: 'ɹɑʤˈAʃ', ramesh: 'ɹəmˈAʃ', rupee: 'ɹupˈi', sundar: 'sˈʊndəɹ', suresh: 'suɹˈAʃ', venkatesh: 'vˌɛŋkətˈAʃ', vijay: 'vˈɪʤA'
 }
 
+/** An American guess, as somebody in London would say it. */
+export function toBritish(said: string, word: string): string {
+  return said
+    .replaceAll('ɾ', 't')
+    .replaceAll('O', 'Q')
+    .replaceAll('æ', 'a')
+    .replaceAll('ᵻ', 'ɪ')
+    // An r is only heard before a vowel.
+    .replace(new RegExp(`ɹ(?![ˈˌ]?[${VOWELS}])`, 'g'), 'R')
+    .replace(/ɪR|iR/g, 'ɪə')
+    .replaceAll('ʊR', 'ʊə')
+    .replaceAll('əR', 'ə')
+    .replace(/([ɜɔɑɛ])R/g, '$1ː')
+    .replace(/ɜ(?!ː)/g, 'ɜː')
+    .replaceAll('R', '')
+    .replace(/ɔ(?!ː)/g, 'ɔː')
+    // "Hot" and "father" are the same sound only in America.
+    .replace(/ɑ(?!ː)/g, word.includes('o') ? 'ɒ' : 'ɑː')
+    .replace(/([ˈˌ][iu])(?!ː)/g, '$1ː')
+    .replace(/u(?!ː)/g, 'uː')
+}
+
 // ---- Stress ----------------------------------------------------------------------------
 
 const beforeVowel = (said: string, mark: string): string => said.replace(new RegExp(`[${VOWELS}]`), (vowel) => mark + vowel)
@@ -144,10 +168,17 @@ interface Around {
 }
 
 export class Pronouncer {
+  private readonly special: Special
+  private readonly guess: (word: string) => string
+
   constructor(
     private readonly words: Map<string, string>,
-    private readonly guess: (word: string) => string
-  ) {}
+    guess: (word: string) => string,
+    private readonly british = false
+  ) {
+    this.special = british ? variants.british : variants.american
+    this.guess = british ? (word) => toBritish(guess(word), word) : guess
+  }
 
   /** The same in pieces that the model can take: it stops at 510 sounds. */
   inPieces(text: string, most = 440): string[] {
@@ -166,7 +197,7 @@ export class Pronouncer {
 
   /** The sounds of a text. */
   say(text: string): string {
-    const pieces = asSpoken(text).normalize('NFC').match(/'?[\p{L}\p{M}]+(?:['.-][\p{L}\p{M}]+)*'?|\.{2,}|[^\p{L}\p{M}]/gu) ?? []
+    const pieces = asSpoken(text, this.british).normalize('NFC').match(/'?[\p{L}\p{M}]+(?:['.-][\p{L}\p{M}]+)*'?|\.{2,}|[^\p{L}\p{M}]/gu) ?? []
     const isWord = (piece: string | undefined): boolean => !!piece && /\p{L}/u.test(piece)
     const names = pieces.map((piece) => (isWord(piece) ? piece.toLowerCase() : ''))
     const near = (from: number, step: number): string => {
@@ -208,7 +239,7 @@ export class Pronouncer {
     const how = word === small ? 0 : loud ? 2 : 0.5
 
     if (loud && !shouting && SPELLED.has(word)) return this.letters(small)
-    if (loud && !shouting && CAPITALS[word]) return CAPITALS[word]
+    if (loud && !shouting && this.special.capitals[word]) return this.special.capitals[word]!
     const weak = this.weak(small, word, around)
     if (weak) return how === 2 ? stressed(weak, 2) : weak
     if (word.includes('.')) {
@@ -230,7 +261,11 @@ export class Pronouncer {
   }
 
   private known(word: string): string | undefined {
-    return NAMES[word] ?? VARIANTS[word]?.else ?? this.words.get(word)
+    // The British dictionary has it wrong.
+    if (this.british && word === 'z') return 'zˈɛd'
+    const name = NAMES[word]
+    if (name) return this.british ? toBritish(name, word) : name
+    return this.special.words[word]?.else ?? this.words.get(word)
   }
 
   /** The small words, which change with what follows. */
@@ -239,13 +274,13 @@ export class Pronouncer {
     if (small === 'an') return 'ɐn'
     if (small === 'i') return 'ˌI'
     if (small === 'the') return vowel ? 'ði' : 'ðə'
-    if (small === 'to') return vowel === null ? 'tu' : vowel ? 'tʊ' : 'tə'
+    if (small === 'to') return vowel === null ? (this.british ? 'tuː' : 'tu') : vowel ? 'tʊ' : 'tə'
     if (small === 'am' && vowel !== null) return 'ɐm'
     return undefined
   }
 
   private variant(word: string, { before, after, vowel }: Around): string | undefined {
-    const one = VARIANTS[word]
+    const one = this.special.words[word]
     if (!one) return undefined
     if (one.end && vowel === null && !after) return one.end
     if (word === 'used') return after === 'to' && !PERFECT.has(before) ? one.past : one.else
@@ -257,7 +292,7 @@ export class Pronouncer {
   }
 
   private letters(word: string): string {
-    const said = [...word].map((letter) => (letter === 'a' ? 'ˈA' : stressed(this.words.get(letter) ?? '', 0.5))).join('').replaceAll('ˈ', 'ˌ')
+    const said = [...word].map((letter) => (letter === 'a' ? 'ˈA' : stressed(this.known(letter) ?? '', 0.5))).join('').replaceAll('ˈ', 'ˌ')
     const last = said.lastIndexOf('ˌ')
     return last < 0 ? said : `${said.slice(0, last)}ˈ${said.slice(last + 1)}`
   }
@@ -276,17 +311,19 @@ export class Pronouncer {
   /** Known words with -s, -ed, -ing at their end. */
   private ending(word: string): string | undefined {
     const of = (...stems: string[]): string | undefined => stems.map((stem) => (stem.length > 1 ? this.known(stem) : undefined)).find(Boolean)
+    const weak = this.british ? 'ɪ' : 'ᵻ'
     let stem: string | undefined
     if (/s'?$/.test(word) && !word.endsWith('ss')) {
       stem = word.endsWith("'s") ? (of(word.slice(0, -2)) ?? this.guess(word.slice(0, -2).replace(/[^a-z]/g, ''))) : of(word.replace(/s'?$/, ''), word.replace(/es$/, ''), word.replace(/ies$/, 'y'))
-      if (stem) return stem + (/[ptkfθ]$/.test(stem) ? 's' : /[szʃʒʧʤ]$/.test(stem) ? 'ᵻz' : 'z')
+      if (stem) return stem + (/[ptkfθ]$/.test(stem) ? 's' : /[szʃʒʧʤ]$/.test(stem) ? `${weak}z` : 'z')
     }
     if (word.endsWith('ed')) {
       stem = of(word.slice(0, -1), word.slice(0, -2), word.replace(/(.)\1ed$/, '$1'), word.replace(/ied$/, 'y'))
-      if (stem) return /[td]$/.test(stem) ? `${stem}ᵻd` : stem + (/[pkfθʃsʧ]$/.test(stem) ? 't' : 'd')
+      if (stem) return /[td]$/.test(stem) ? `${stem}${weak}d` : stem + (/[pkfθʃsʧ]$/.test(stem) ? 't' : 'd')
     }
     if (/in[g']$/.test(word)) {
       stem = of(word.slice(0, -3), `${word.slice(0, -3)}e`, word.replace(/(.)\1ing$/, '$1'))
+      if (stem && this.british) return `${stem}${/re?in[g']$/.test(word) && /[əː]$/.test(stem) ? 'ɹ' : ''}ɪŋ`
       if (stem) return `${stem.replace(new RegExp(`(?<=[${SOFT}])t$`), 'ɾ')}ɪŋ`
     }
     return undefined

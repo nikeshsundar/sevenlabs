@@ -1,7 +1,7 @@
 import { spokenBy } from '../../shared/languages'
 import { levelAt } from '../../shared/level'
 import { lookOf } from '../../shared/look'
-import { $, color, forgetColors, make, sharpen } from './dom'
+import { $, PHONE, color, forgetColors, make, sharpen } from './dom'
 import type { Bar } from './score'
 import { state } from './state'
 
@@ -24,7 +24,7 @@ export function dress(): void {
   document.documentElement.style.setProperty('--voice', tint)
   forgetColors()
   choice.classList.toggle('long', voice.name.length > 9)
-  $('about').textContent = voice.about ? `${voice.about} · ${voice.kind === 'studio' ? 'over the internet' : 'English'}` : `Speaks ${spokenBy(voice.kind).length} languages`
+  $('about').textContent = voice.about ? `${voice.about} · ${voice.accent ?? 'over the internet'}` : PHONE ? 'Small and quick' : `Speaks ${spokenBy(voice.kind).length} languages`
   if (shown !== `${voice.id} ${voice.name}`) {
     const first = !shown
     shown = `${voice.id} ${voice.name}`

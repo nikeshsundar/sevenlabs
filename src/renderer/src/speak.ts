@@ -1,4 +1,4 @@
-import { wasStopped, type Quality, type Settings, type Spoken, type Voice } from '../../shared/bridge'
+import { wasStopped, type Accent, type Quality, type Settings, type Spoken, type Voice } from '../../shared/bridge'
 import { lookOf } from '../../shared/look'
 import { languageFor, languagesOf, nameOf, spokenBy } from '../../shared/languages'
 import { act } from '../../shared/act'
@@ -332,7 +332,7 @@ export function load(one: Loaded | null, go = false): void {
   text.value = one ? one.text : state.settings.text
   problem = ''
   const lang = languageFor(withoutTags(text.value), state.settings.lang)
-  if (lang !== state.settings.lang) choose({ lang })
+  if (lang !== state.settings.lang && (!PHONE || spokenBy(state.voice?.kind).includes(lang))) choose({ lang })
   text.scrollTop = 0
   if (one && go) begin(one.place)
   else {
@@ -508,26 +508,28 @@ function choiceOf(voice: Voice): HTMLOptionElement {
 }
 
 function fillVoices(): void {
-  const group = (label: string, kind: string): HTMLOptGroupElement => {
+  const group = (label: string, kind: string, accent?: Accent): HTMLOptGroupElement => {
     const element = make('optgroup')
     element.label = label
-    element.append(...state.voices.filter((one) => one.kind === kind).map(choiceOf))
+    element.append(...state.voices.filter((one) => one.kind === kind && one.accent === accent).map(choiceOf))
     return element
   }
   const own = group('Your voices', 'own')
   const studio = group('Studio voices', 'studio')
-  const natural = group('Natural voices', 'natural')
-  voiceSelect.replaceChildren(...[studio, natural, own].filter((one) => one.childElementCount), group('House voices', 'house'))
+  const natural = (['American', 'British'] as const).map((accent) => group(`${accent} accent`, 'natural', accent))
+  voiceSelect.replaceChildren(...[studio, ...natural, own].filter((one) => one.childElementCount), group('House voices', 'house'))
   voiceSelect.value = state.settings.voice
   fillLanguages()
 }
 
 function fillLanguages(): void {
   const { first, rest } = languagesOf(state.voice?.kind)
+  // On the phone there are only two accents, and most voices have one of their own.
+  langSelect.hidden = PHONE && state.voice?.kind !== 'studio'
   qualitySelect.hidden = state.voice?.kind !== 'own'
   const option = (code: string): HTMLOptionElement => new Option(nameOf(code), code)
   const { lang } = state.settings
-  langSelect.replaceChildren(...first.map(option), document.createElement('hr'), ...rest.map(option))
+  langSelect.replaceChildren(...first.map(option), ...(rest.length ? [document.createElement('hr')] : []), ...rest.map(option))
   if (![...first, ...rest].includes(lang)) langSelect.prepend(option(lang))
   langSelect.value = lang
 }
@@ -550,7 +552,7 @@ text.oninput = () => {
   problem = status.textContent = ''
   example.hidden = text.value !== ''
   const lang = languageFor(withoutTags(text.value), state.settings.lang)
-  if (lang !== state.settings.lang) choose({ lang })
+  if (lang !== state.settings.lang && (!PHONE || spokenBy(state.voice?.kind).includes(lang))) choose({ lang })
   clearTimeout(saving)
   const { value } = text
   if (loaded) saving = setTimeout(loaded.changed, 600, value)

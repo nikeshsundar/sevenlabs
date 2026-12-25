@@ -137,11 +137,12 @@ final class Engine {
         return out.array();
     }
 
-    /** One more natural voice, 0.4 of Kronos and 0.6 of Hektor, in the place of number 19. See src/shared/natural.ts. */
-    private File withOrion(File original) {
+    /** Two more natural voices, Orion and Nestor, in the places of two that are not used. See src/shared/natural.ts. */
+    private File withMixes(File original) {
         try {
             byte[] all = Files.readAllBytes(original.toPath());
             mix(all, 510 * 256, 19, 17, 0.4f, 14, 0.6f);
+            mix(all, 510 * 256, 11, 26, 0.6f, 27, 0.4f);
             File file = new File(context.getCacheDir(), "natural.bin");
             Files.write(file.toPath(), all);
             return file;
@@ -181,7 +182,7 @@ final class Engine {
     private OfflineTtsKokoroModelConfig natural(File folder) {
         OfflineTtsKokoroModelConfig files = new OfflineTtsKokoroModelConfig();
         files.setModel(at(folder, "model.onnx"));
-        files.setVoices(withOrion(new File(folder, "voices.bin")).getPath());
+        files.setVoices(withMixes(new File(folder, "voices.bin")).getPath());
         files.setTokens(at(folder, "tokens.txt"));
         files.setLexicon(at(folder, "lexicon-us-en.txt"));
         return files;

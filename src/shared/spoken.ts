@@ -8,15 +8,22 @@ const MONTHS = 'January February March April May June July August September Octo
 
 const digits = (text: string): string => [...text].filter((one) => /\d/.test(one)).map((one) => ONES[+one]).join(' ')
 
+/** "Two hundred and five", "the third of March". Set at the start of asSpoken, for all that it calls. */
+let british = false
+
 function below1000(n: number): string {
   if (n < 20) return ONES[n]!
   if (n < 100) return TENS[Math.floor(n / 10)]! + (n % 10 ? `-${ONES[n % 10]}` : '')
-  return `${ONES[Math.floor(n / 100)]} hundred${n % 100 ? ` ${below1000(n % 100)}` : ''}`
+  return `${ONES[Math.floor(n / 100)]} hundred${n % 100 ? `${british ? ' and' : ''} ${below1000(n % 100)}` : ''}`
 }
 
 export function cardinal(n: number): string {
   if (n < 1000) return below1000(n)
   const groups: string[] = []
+  if (british && n % 1000 && n % 1000 < 100) {
+    groups.push(`and ${below1000(n % 1000)}`)
+    n -= n % 1000
+  }
   for (let i = 0; n > 0; i++, n = Math.floor(n / 1000)) if (n % 1000) groups.unshift(below1000(n % 1000) + GROUPS[i])
   return groups.join(' ')
 }
@@ -137,8 +144,11 @@ const roman = (text: string): number => {
 const MONTH = `(${MONTHS.join('|')}|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\\.?`
 const monthOf = (text: string): string => MONTHS.find((one) => one.startsWith(text.slice(0, 3)))!
 
+const date = (day: number, month: string): string => (british ? `the ${ordinal(day)} of ${month}` : `${month} ${ordinal(day)}`)
+
 /** Every step leaves words where there were signs, so that the next one does not see them. */
-export function asSpoken(text: string): string {
+export function asSpoken(text: string, asBritish = false): string {
+  british = asBritish
   let out = text.replace(/[‘’ʼ]/g, "'").replace(/\u00ad|\u200b/g, '')
   // Addresses first: they are full of what means something else outside of them.
   out = out
@@ -153,9 +163,9 @@ export function asSpoken(text: string): string {
     .replace(/\b(Chapter|Part|Book|Act|Scene|Volume|Section|War) ([IVXLC]+)\b/g, (_, what: string, n: string) => `${what} ${cardinal(roman(n))}`)
     .replace(/(\d+)?([½⅓⅔¼¾])/g, (_, whole: string | undefined, part: string) => (whole ? `${number(whole)} and ${part === '½' ? 'a ' : ''}${DRAWN[part]}` : DRAWN[part]!))
     // Dates
-    .replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (all, y: string, m: string, d: string) => (MONTHS[+m - 1] && +d > 0 && +d < 32 ? `${MONTHS[+m - 1]} ${ordinal(+d)}, ${year(+y)}` : all))
-    .replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)? (?:of )?${MONTH}(?![\\p{L}])`, 'gu'), (_, d: string, m: string) => `${monthOf(m)} ${ordinal(+d)}`)
-    .replace(new RegExp(`\\b${MONTH} (\\d{1,2})(?:st|nd|rd|th)?\\b(?![:.]\\d)`, 'g'), (_, m: string, d: string) => `${monthOf(m)} ${ordinal(+d)}`)
+    .replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, (all, y: string, m: string, d: string) => (MONTHS[+m - 1] && +d > 0 && +d < 32 ? `${date(+d, MONTHS[+m - 1]!)}, ${year(+y)}` : all))
+    .replace(new RegExp(`\\b(?:the )?(\\d{1,2})(?:st|nd|rd|th)? (?:of )?${MONTH}(?![\\p{L}])`, 'gu'), (_, d: string, m: string) => date(+d, monthOf(m)))
+    .replace(new RegExp(`\\b${MONTH} (\\d{1,2})(?:st|nd|rd|th)?\\b(?![:.]\\d)`, 'g'), (_, m: string, d: string) => date(+d, monthOf(m)))
     // Times
     .replace(/\b(\d{1,2})(?::([0-5]\d))? ?([ap])(?:m\b|\.m\.?)/gi, (all, h: string, m: string | undefined, half: string, at: number, whole: string) => {
       // The point may also be the end of the sentence.

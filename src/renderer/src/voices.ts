@@ -291,7 +291,9 @@ function list(): void {
   $('own').hidden = !own.length
   $('own').replaceChildren(...own.map(item))
   // Only the phone has a place for them.
-  for (const kind of ['studio', 'natural']) document.getElementById(kind)?.replaceChildren(...state.voices.filter((one) => one.kind === kind).map(item))
+  const fill = (id: string, wanted: (voice: Voice) => boolean): void => document.getElementById(id)?.replaceChildren(...state.voices.filter(wanted).map(item))
+  fill('studio', (one) => one.kind === 'studio')
+  for (const accent of ['American', 'British']) fill(accent, (one) => one.accent === accent)
   $('house').replaceChildren(...state.voices.filter((one) => one.kind === 'house').map(item))
 }
 

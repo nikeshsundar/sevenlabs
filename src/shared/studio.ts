@@ -27,7 +27,7 @@ export const STUDIO: Voice[] = VOICES.map(([name, about]) => ({ id: `studio-${na
 
 /** What Google wants to hear for a language. */
 const LANGUAGES: Record<string, string> = {
-  en: 'en-US', hi: 'hi-IN', ta: 'ta-IN', te: 'te-IN', ml: 'ml-IN', kn: 'kn-IN', bn: 'bn-IN', mr: 'mr-IN', gu: 'gu-IN',
+  en: 'en-US', 'en-GB': 'en-GB', hi: 'hi-IN', ta: 'ta-IN', te: 'te-IN', ml: 'ml-IN', kn: 'kn-IN', bn: 'bn-IN', mr: 'mr-IN', gu: 'gu-IN',
   es: 'es-US', fr: 'fr-FR', de: 'de-DE', it: 'it-IT', pt: 'pt-BR', ru: 'ru-RU', ar: 'ar-XA', ja: 'ja-JP', ko: 'ko-KR', zh: 'cmn-CN',
   id: 'id-ID', nl: 'nl-NL', pl: 'pl-PL', th: 'th-TH', tr: 'tr-TR', vi: 'vi-VN'
 }
@@ -125,7 +125,7 @@ function paceOf(speed: number): string {
 /** The question, as Google wants it. */
 export function questionFor(script: Said[], voice: string, lang: string, speed: number, seed: number): string {
   const [name, , own] = VOICES.find(([one]) => `studio-${one}` === voice) ?? VOICES[0]!
-  const parts = script.map(({ text, style }) => ({ text, speechMetadata: { style: [style ?? own, paceOf(speed)].filter(Boolean).join(', ') } }))
+  const parts = script.map(({ text, style }) => ({ text, speechMetadata: { style: [style ?? own, lang === 'en-GB' ? 'with a British accent' : '', paceOf(speed)].filter(Boolean).join(', ') } }))
   return JSON.stringify({
     contents: [{ role: 'user', parts }],
     generationConfig: { responseModalities: ['AUDIO'], seed, speechConfig: { languageCode: LANGUAGES[lang] ?? 'en-US', voiceConfig: { voice: name } } }

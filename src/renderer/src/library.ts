@@ -1,6 +1,6 @@
 /** The Books page of the phone: what was opened stays here, with the place where the reading stopped. */
 import { openFile, openPage, type Opened } from './open'
-import { $, button, make, why } from './dom'
+import { $, PHONE, button, make, why } from './dom'
 import { load } from './speak'
 import { show, state } from './state'
 
@@ -96,7 +96,8 @@ async function read(book: Book, chapter: number, place: number, go: boolean): Pr
   if (reading !== book) {
     reading = book
     chapters.replaceChildren(...book.chapters.map((one, i) => new Option(one.title, String(i))))
-    if (book.lang && book.lang !== state.settings.lang) {
+    // On the phone everything is English, and this would change the accent.
+    if (!PHONE && book.lang && book.lang !== state.settings.lang) {
       const { HOUSE_LANGUAGES } = await import('../../shared/languages')
       if (HOUSE_LANGUAGES.includes(book.lang)) {
         $<HTMLSelectElement>('lang').value = book.lang

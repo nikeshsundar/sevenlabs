@@ -26,6 +26,7 @@ export default defineConfig({
         this.emitFile({ type: 'asset', fileName: 'blends.json', source: readFileSync(resolve(__dirname, 'src/shared/blends.json')) })
         // For pronounce.ts.
         this.emitFile({ type: 'asset', fileName: 'letters.bin', source: readFileSync(resolve(__dirname, 'src/shared/letters.bin')) })
+        this.emitFile({ type: 'asset', fileName: 'british.txt', source: gunzipSync(readFileSync(resolve(__dirname, 'src/shared/british.txt.gz'))) })
         for (const [name, read] of Object.entries(OCR)) this.emitFile({ type: 'asset', fileName: `ocr/${name}`, source: read() })
       },
       transformIndexHtml: {

@@ -2,6 +2,8 @@ import type { Ear } from './ear'
 import type { Said } from './studio'
 import type { Word } from './words'
 
+export type Accent = 'American' | 'British'
+
 export interface Voice {
   id: string
   name: string
@@ -13,6 +15,8 @@ export interface Voice {
   said?: string
   /** What a studio voice or a natural one is like. */
   about?: string
+  /** Of a natural voice. A studio voice can do both. */
+  accent?: Accent
 }
 
 export interface SoundData {

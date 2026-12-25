@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { gentle, NATURAL } from '../src/shared/natural'
-import { dictionaryFrom, guesserFrom, Pronouncer } from '../src/shared/pronounce'
+import { gunzipSync } from 'node:zlib'
+import { dictionaryFrom, guesserFrom, Pronouncer, toBritish } from '../src/shared/pronounce'
 import { asSpoken } from '../src/shared/spoken'
 import { complaintAbout, tagFor } from '../src/shared/tags'
 
@@ -73,6 +74,31 @@ describe('how words are said', () => {
     expect(pieces.every((one) => one.length <= 440)).toBe(true)
     expect(pieces.join(' ')).toBe(voice.say(text))
     expect(voice.inPieces('x'.repeat(10)).length).toBe(1)
+  })
+})
+
+describe('in British English', () => {
+  const london = new Pronouncer(dictionaryFrom(gunzipSync(readFileSync(resolve(__dirname, '../src/shared/british.txt.gz'))).toString()), guess, true)
+
+  it('counts and names days as they do there', () => {
+    expect(asSpoken('On 3 March 2024 or March 3', true)).toBe('On the third of March twenty twenty-four or the third of March')
+    expect(asSpoken('the 3rd of March', true)).toBe('the third of March')
+    expect(asSpoken('205, 1,005 and 2001', true)).toBe('two hundred and five, one thousand and five and two thousand and one')
+    // The other accent stays as it was.
+    expect(asSpoken('205 on 3 March')).toBe('two hundred five on March third')
+  })
+
+  it('uses its own words', () => {
+    expect(london.say('Better water, a new car.')).toBe('bˈɛtə wˈɔːtə, ɐ njˈuː kˈɑː.')
+    expect(london.say('I have read it to you. The Z.')).toMatch(/hav ɹˈɛd ɪt tə juː\. ðə zˈɛd\.$/)
+    expect(london.say('laughed, boxes, watering')).toBe('lˈɑːft, bˈɒksɪz, wˈɔːtəɹɪŋ')
+  })
+
+  it('turns American guesses into British ones', () => {
+    expect(toBritish('zOmˈɑtO', 'zomato')).toBe('zQmˈɒtQ')
+    expect(toBritish('kˈɑɹtəɹ', 'karter')).toBe('kˈɑːtə')
+    expect(toBritish('mˈɛɹi', 'mery')).toBe('mˈɛɹi')
+    for (const word of ['Priyanka', 'Zomato', 'Flipkart', 'Swiggy', 'Nikesh']) expect(london.say(word)).not.toMatch(/[Oæɾᵻ]|ɹ(?![ˈˌ]?[aiuɑɒɔəɛɜɪʊʌAIQWY])/)
   })
 })
 
