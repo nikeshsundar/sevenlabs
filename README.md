@@ -4,13 +4,14 @@
 
 <br><br>
 
-**A voice studio that lives on your PC. Paste a text, and one of twelve voices reads it to you.**<br>
-Or give it a few seconds of your own speech, and it reads as you. No cloud, no account, no credits to buy.
+**A voice studio for your PC and your phone. Paste a text or open a book, and it is read to you.**<br>
+On the PC, give it a few seconds of your own speech, and it reads as you. No account, no credits to buy, and it works without the internet.
 
-**[watch it](#watch-it)** &nbsp;·&nbsp; **[get it](#get-it)** &nbsp;·&nbsp; **[the voices](#the-voices)** &nbsp;·&nbsp; **[your own](#your-own-voice)** &nbsp;·&nbsp; **[dictate](#talk-instead-of-typing)** &nbsp;·&nbsp; **[how it works](#how-it-works)** &nbsp;·&nbsp; **[what to expect](#what-to-expect)**
+**[watch it](#watch-it)** &nbsp;·&nbsp; **[on a phone](#on-an-android-phone)** &nbsp;·&nbsp; **[on a PC](#get-it)** &nbsp;·&nbsp; **[the voices](#the-voices)** &nbsp;·&nbsp; **[your own](#your-own-voice)** &nbsp;·&nbsp; **[dictate](#talk-instead-of-typing)** &nbsp;·&nbsp; **[how it works](#how-it-works)** &nbsp;·&nbsp; **[what to expect](#what-to-expect)**
 
 ![Free](https://img.shields.io/badge/price-%240-ff6b4a?style=flat-square&labelColor=161310)
 ![Windows 10 and 11](https://img.shields.io/badge/windows-10%20%2F%2011-ffb726?style=flat-square&labelColor=161310)
+![Android 8 or newer](https://img.shields.io/badge/android-8%2B-8fd14f?style=flat-square&labelColor=161310)
 ![Works offline](https://img.shields.io/badge/internet-not%20needed-2fbf71?style=flat-square&labelColor=161310)
 ![No NVIDIA card](https://img.shields.io/badge/nvidia%20card-not%20needed-6fa8ff?style=flat-square&labelColor=161310)
 [![MIT license](https://img.shields.io/badge/code-MIT-a78bfa?style=flat-square&labelColor=161310)](LICENSE)
@@ -36,12 +37,67 @@ Or give it a few seconds of your own speech, and it reads as you. No cloud, no a
 - **Invent.** A *grey-haired woman with a deep voice, speaking British English*. She belongs to nobody, and every try is somebody new.
 - **Dictate.** Hold a key in any program, talk, let go. Your words are typed where the cursor is.
 - **Transcribe.** Drop a recording or a video and get text or subtitles, with the time of every sentence.
+- **Read books.** On the phone, open a PDF, an e-book or a web page, and it goes on where you stopped.
+
+| | PC | Android |
+|---|:-:|:-:|
+| Read a text aloud, save the sound | ✓ | ✓ |
+| Get text from a recording | ✓ | ✓ |
+| Natural voices, American and British | | ✓ |
+| Books, web pages, photos of a page, lock screen | | ✓ |
+| Your own voice, invented voices | ✓ | |
+| Dictate into any program | ✓ | |
+
+## On an Android phone
+
+<img src="docs/phone.webp" width="100%" alt="Three pictures of the app. Iris reads a text while a green marker follows. The Voices page shows tiles named Iris, Orion, Daphne, Helios, Sara and Sky. Thalia, a marble head on red, reads a chapter of a book.">
+
+It speaks **English, with an American or a British accent**. You need Android 8 or newer and a 64-bit ARM processor, which nearly every phone of the last years has.
+
+### Three kinds of voices
+
+| | How they sound | What they need |
+|---|---|---|
+| **15 natural voices** | Like a person who reads to you, with pauses to breathe | 350 MB once, and best a phone with 6 GB of memory or more |
+| **12 house voices** | Small and quick. They can laugh | 129 MB once |
+| **8 studio voices** | They laugh, whisper and follow directions like `[as if telling a secret]` | The internet, and a [key of your own](https://aistudio.google.com/apikey) from Google |
+
+The natural and the house voices speak on the phone itself, without the internet. The studio voices speak on Google's computers with Gemini: Google gets the text that they read, and decides how much is free.
+
+| The natural voices | Women | Men |
+|---|---|---|
+| **American** | Iris, Daphne, Sara, Sky, Selene | Orion, Helios, Hektor, Jason, Kronos |
+| **British** | Athena, Phoebe | Castor, Nestor, Perseus |
+
+### What it can do
+
+- **Books.** Open a PDF, an e-book (EPUB), a text file or a web page. It finds the chapters, goes on to the next one by itself and remembers where you stopped.
+- **A photo of a page.** Take one, and it reads what is written there.
+- **Feelings.** Write `[excited]`, `[whispers]`, `[laughs]` or `[pause]` into the text, or choose them under *Feelings*. The natural voices cannot laugh.
+- **Share.** Select words in any app, or share a text, a link or a file, and choose *Read aloud with Calliope*.
+- **Lock screen and earphones.** Pause, go on, one line back or ahead.
+- **Get text from a recording,** or record something right there. This model is another 488 MB, and only comes when you ask for it.
+- **Small files.** What you save is M4A, about a tenth of a WAV.
+
+What you write, open, photograph or record stays on the phone, except for the text that you give to a studio voice. The internet is only used to fetch the voices and the model for recordings, to open a web page that you ask for, and for the studio voices. Copy-protected e-books and PDFs that are only pictures cannot be opened.
+
+### Get the app
+
+There is no ready-made download here yet, so the app is made on a PC. Follow [the steps for the PC](#get-it) up to `npm install`, install a JDK (17 or newer) and the Android SDK, set `ANDROID_HOME`, and run:
+
+```powershell
+npm run android    # makes dist/calliope.v2.3.apk
+```
+
+Bring that file to the phone and open it. Android asks whether this source may install apps. Say yes. The first start fetches the house voices, and the natural ones are under **Voices**.
+
+The first time, this also makes a key in `android/calliope.jks`, with its password in `android/key.properties`. Keep both safe and private: a phone accepts a new version only with the same key.
 
 ## The voices
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/voices-dark.webp"><img src="docs/voices-light.webp" width="100%" alt="The Voices page: ten marble heads, each on its own colour, with names like Thalia, Orpheus and Homer."></picture>
 
-Five women and five men come with it, and each speaks 31 languages. Press one to hear it. From then on it reads for you, and the whole window takes its colour.
+On the PC, five women and five men come with it, and two strong ones mixed from them, Atlas and Hera. Each speaks 31 languages. Press one to hear it. From then on it reads for you, and the whole window takes its colour.
 
 ## Your own voice
 
@@ -60,6 +116,8 @@ Your voice, or one you invent, speaks **646 languages**, Tamil, Hindi, Telugu, M
 Hold <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> anywhere, say it, let go. A short tap keeps listening until the next tap. You can choose other keys.
 
 ## Get it
+
+This is for the PC. For a phone, see [above](#get-the-app).
 
 You need Windows 10 or 11, 16 GB of memory, 10 GB of free disk space, and three free programs: [Node.js](https://nodejs.org) 22.12 or newer, [Git](https://git-scm.com/download/win) and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
@@ -124,43 +182,9 @@ Start `Calliope.exe` in it. The folder can be moved anywhere and needs nothing e
 
 </details>
 
-## On an Android phone
-
-The ten voices also read on a phone, without the internet, and so do Atlas and Hera. You need Android 8 or newer, on a phone with a 64-bit ARM processor, which nearly every phone of the last years has.
-
-1. Bring `calliope.v2.3.apk` to the phone and open it. Android asks whether this source may install apps. Say yes.
-2. The first start fetches the voices once: 129 MB.
-3. Transcribing is there too, for English and 24 other European languages. Its model is another 488 MB, and only comes when you ask for it.
-
-What the phone can do on top:
-
-- **Books.** Open a PDF, an e-book (EPUB), a text file or a web page. It finds the chapters, goes on to the next one by itself and remembers where you stopped.
-- **Atlas and Hera.** The ten are calm readers. These two are strong ones: a deep man and a commanding woman. They are mixed from the ten, and belong to nobody. The PC has them too.
-- **Studio voices.** Eight voices that laugh, whisper and follow any direction, like `[as if telling a secret]`. They speak on Google's computers with Gemini, so they need the internet and a [key of your own](https://aistudio.google.com/apikey). Google gets the text that they read. How much is free, Google decides.
-- **English only, in two accents.** The app for phones leaves the other languages to the PC. Ten of the natural voices are American and five are British, and a studio voice can be asked for either.
-- **Natural voices.** Fifteen bigger voices that sound more like a person and speak on the phone itself, without the internet. Fetched when you want them (350 MB), deleted when you don't. They read at the pace of a person and breathe at commas. They cannot laugh, and they need a newer phone than the others.
-- **Feelings.** Write `[excited]`, `[whispers]`, `[laughs]` or `[pause]` into the text, or choose them under *Feelings*. The laughs are real ones of each voice. The feelings are made from pitch, melody, pace, loudness and breath: the voices themselves were never taught to act.
-- **A photo of a page**, in English or Hindi.
-- **Share.** Select words in any app, or share a text, a link or a file, and choose *Read aloud with Calliope*.
-- **Lock screen and earphones.** Pause, go on, one line back or ahead.
-- **Record** something and get it as text.
-- **Small files.** What you save is M4A, about a tenth of a WAV.
-
-The internet is used for fetching the voices, for a web page that you ask for, and for the studio voices, if you connect them. Everything else that you write, open, photograph or record stays on the phone. Copy-protected e-books and PDFs that are only pictures cannot be opened.
-
-Your own voices, invented voices and dictation stay on the PC. They need more than a phone has.
-
-To make the app yourself, install a JDK (17 or newer) and the Android SDK, set `ANDROID_HOME`, and run:
-
-```powershell
-npm run android    # makes dist/calliope.v2.3.apk
-```
-
-The first time, this also makes a key in `android/calliope.jks`, with its password in `android/key.properties`. Keep both safe and private: a phone accepts a new version only with the same key.
-
 ## What to expect
 
-Measured on a laptop with an Intel i5-13420H and the graphics that are built into it.
+Measured on a PC: a laptop with an Intel i5-13420H and the graphics that are built into it.
 
 | | |
 |---|---|
@@ -174,7 +198,8 @@ Measured on a laptop with an Intel i5-13420H and the graphics that are built int
 **And honestly:**
 
 - Your own voices are slow to make. You wait a little for quality.
-- Calliope is not connected with ElevenLabs. Their newest voices still sound better than anything that was tried here on a normal laptop. What you get here is free, offline and yours.
+- The Android app is new and has hardly been tried on real phones. If something breaks, [open an issue](https://github.com/nikeshsundar/sevenlabs/issues) and say which phone you have.
+- Calliope is not connected with ElevenLabs. Their newest voices still sound better than anything that was tried here on a normal laptop or made for a phone. What you get here is free, offline and yours.
 - Languages from outside Europe are written down without punctuation.
 - One text, one language: it does not mix them within a recording.
 - It does not dub videos yet.
@@ -200,7 +225,7 @@ flowchart LR
 
 ## Your voice stays yours
 
-- **Nothing you say, write or record leaves the PC.** There is no server, no account and no telemetry. After the setup you can pull out the network cable.
+- **Nothing you say, write or record leaves the PC.** On the phone it is the same, unless you connect a studio voice. There is no server, no account and no telemetry. After the setup you can pull out the network cable.
 - **The microphone is on** only while you record or dictate.
 - **Your voices are plain folders** in `%APPDATA%\calliope\voices`. Delete one in the app and it is gone.
 
@@ -211,6 +236,7 @@ npm run dev          # run it, and start again on every change
 npm test             # quick tests, a few seconds
 npm run test:live    # the real models, about 8 minutes
 npm run test:app     # after a build: the real app, with a pretend microphone
+npm run android      # the app for phones, see above
 npm run film         # makes the film above again, needs ffmpeg
 ```
 
@@ -220,6 +246,7 @@ npm run film         # makes the film above again, needs ffmpeg
 | `src/main` | Windows, files, the hotkey, and the loop that listens to its own lines |
 | `src/engine` | `house.ts` for the everyday models, `studio.ts` for the voice that can be cloned |
 | `src/renderer` | The pages, without a framework |
+| `android` | The app for phones, in Java. It shows the same pages |
 | `native` | The program around the cloning engine, in C++ |
 | `scripts` | Getting the models, building the engine, cutting out the marble heads |
 | `bench` | The measurements behind the choices |
